@@ -13,18 +13,20 @@ function plan(item,adapt,hinge){
 }
 
 // Double progression: add reps until every set reaches the top of the range, then add weight.
-function suggest(eq,t,last,bells,step){
+// Bodyweight, bands, cardio and stretches are logged without a weight.
+const loaded=eq=>!['body','band','cardio','stretch'].includes(eq);
+function suggest(eq,t,last,bells,step,inc=1){
   const fill=f=>Array.from({length:t.sets},(_,i)=>f(i));
-  if(!last)return{w:eq==='kb'?bells[0]??12:eq==='cable'?null:0,reps:fill(()=>t.min),kind:'first'};
+  if(!last)return{w:eq==='kb'?bells[0]??12:loaded(eq)?null:0,reps:fill(()=>t.min),kind:'first'};
   const S=last.sets,w=Math.max(...S.map(s=>s.w||0));
   const top=S.length>=Math.min(t.sets,last.e.target.sets)&&S.every(s=>(s.w||0)===w&&s.r>=t.max);
   if(top){
-    if(eq==='cable')return{w:w+step,reps:fill(()=>t.min),kind:'up',from:w};
+    if(loaded(eq)&&eq!=='kb'&&w>0)return{w:w+step,reps:fill(()=>t.min),kind:'up',from:w};
     const next=eq==='kb'&&bells.find(b=>b>w);
     if(next)return{w:next,reps:fill(()=>t.min),kind:'up',from:w};
     return{w,reps:fill(()=>t.max),kind:'maxed',buy:eq==='kb'?BELLS.find(b=>b>w):null};
   }
-  return{w,reps:fill(i=>Math.max(t.min,Math.min(t.max,(S[i]??S[S.length-1]).r+1))),kind:'reps'};
+  return{w,reps:fill(i=>Math.max(t.min,Math.min(t.max,(S[i]??S[S.length-1]).r+inc))),kind:'reps'};
 }
 const best=sets=>{const w=Math.max(...sets.map(s=>s.w||0));return{w,r:Math.max(...sets.filter(s=>(s.w||0)===w).map(s=>s.r))}};
 
@@ -46,4 +48,4 @@ function nextRoutine(routines,sessions){
   const last=[...sessions].sort((a,b)=>b.t0-a.t0).find(s=>on.some(r=>r.id===s.rid));
   return last?on[(on.findIndex(r=>r.id===last.rid)+1)%on.length]:on[0];
 }
-if(typeof module!=='undefined')module.exports={plan,suggest,records,nextRoutine,weekNo,weekStart,logs,best};
+if(typeof module!=='undefined')module.exports={loaded,plan,suggest,records,nextRoutine,weekNo,weekStart,logs,best};

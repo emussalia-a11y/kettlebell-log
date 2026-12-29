@@ -111,3 +111,5 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #toast button{min-height:44px;padding:0 12px;font-weight:800;text-decoration:underline}#toast span{flex:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .short{min-height:64px}.old{margin-top:10px;overflow-wrap:anywhere}.note{padding:10px 0;border-bottom:1px solid var(--line)}.note p{overflow-wrap:anywhere;white-space:pre-wrap}
+
+.lab{display:block;margin-top:14px;font-size:14px}.filters .scrollx{margin:4px -20px 0}.th.no{display:grid;place-items:center;color:var(--mute)}.more{display:flex;margin-inline:auto}
