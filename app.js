@@ -73,8 +73,20 @@ function render(){
   $('#app').innerHTML=(v?V[v.t](v):V[tab]())+(v?'':`<nav class="tabs" aria-label="Sections">${[['today','Today'],['routines','Routines'],['progress','Progress'],['library','Exercises']].map(([k,n])=>`<button data-a="tab" data-k="${k}" ${tab===k?'aria-current="page"':''}>${svg(k)}${n}</button>`).join('')}</nav>`);
   $('meta[name=theme-color]').content=!v&&tab==='today'?c:getComputedStyle(document.body).backgroundColor;
   if(!live)$('#bar').innerHTML='';
+  syncPlayer();
   tick();
 }
+// The player lives outside #app, so logging a set never reloads the video.
+function syncPlayer(){
+  const el=$('#player'),E=top()?.t==='live'&&S.cur?.entries[S.cur.i],e=E&&ui.vid===E.ex?ex(E.ex):null;
+  document.body.classList.toggle('watching',!!e?.video);
+  if(!e?.video){ui.vid=null;el.innerHTML='';delete el.dataset.v;return}
+  if(el.dataset.v===e.video)return;
+  el.dataset.v=e.video;
+  el.innerHTML=`<iframe src="${embed(e.video)}&mute=1" title="${esc(e.name)}, technique video" ${FRAME}></iframe><button data-a="unwatch">Close video</button>`;
+}
+const embed=v=>`https://www.youtube-nocookie.com/embed/${v}?autoplay=1&playsinline=1&rel=0`;
+const FRAME='allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"';
 const currentBellLive=()=>{const e=S.cur?.entries[S.cur.i];return top()?.t==='live'&&e&&ex(e.ex).eq==='kb'&&e.sets[0]?.w?e.sets[0].w:currentBell()};
 
 /* ---------- Views ---------- */
@@ -110,7 +122,9 @@ live(){
       maxed:`You have reached the top of the range. Lower more slowly or add a pause.${E.buy?` ${kg(E.buy)} kg is the next bell to buy.`:''}`,
       reps:`Try to add a rep. When every set reaches ${E.target.max}, go heavier.`};
     h+=`<h1 style="margin-top:18px">${esc(e.name)}</h1><p class="m" style="margin-top:6px">${dose(E.target,e)}${E.target.note?`. ${esc(E.target.note)}`:''}</p>
-    <div class="row wrap gap"><button class="pill" data-a="exercise" data-id="${esc(E.ex)}">Technique</button><button class="pill" data-a="swap">Swap</button></div>
+    ${e.video&&ui.vid!==E.ex?`<button class="watch" data-a="watch"><span class="th" style="background-image:url(https://i.ytimg.com/vi/${e.video}/mqdefault.jpg)"><i><svg viewBox="0 0 24 24"><path d="M4 2l18 10L4 22z"/></svg></i></span><span class="sp"><b>Watch technique</b><span class="m">${esc(e.channel||'YouTube')}</span></span></button>`:''}
+    <div class="row wrap gap">${e.cues.length?`<button class="pill" data-a="cues" aria-expanded="${!!ui.cues}">${ui.cues?'Hide key points':'Key points'}</button>`:''}<button class="pill" data-a="swap">Swap</button></div>
+    ${ui.cues&&e.cues.length?`<ul class="gap">${e.cues.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
     ${tips[E.kind]?`<div class="goal"><b>${{first:'Find your starting point',up:'Go up in weight',maxed:'Make it harder',reps:'Goal for today'}[E.kind]}</b><p class="m">${tips[E.kind]}</p></div>`:''}
     <div class="set hd ${nw?'nw':''}" style="margin-top:20px"><span></span><span>Last time</span>${nw?'':'<span>Weight</span>'}<span>Reps</span><span></span></div>
     ${E.sets.map((s,j)=>`<div class="set ${nw?'nw':''} ${s.d?'done':''}"><b>${j+1}</b><span class="m n">${L?.sets[j]?(nw?L.sets[j].r:`${kg(L.sets[j].w)} × ${L.sets[j].r}`):'–'}</span>${nw?'':`<button class="v n" data-a="editSet" data-j="${j}" aria-label="Weight, set ${j+1}">${s.w===null?'?':kg(s.w)}</button>`}<button class="v n" data-a="editSet" data-j="${j}" aria-label="Reps, set ${j+1}">${s.r}</button><button class="ok" data-a="check" data-j="${j}" aria-pressed="${s.d}" aria-label="Complete set ${j+1}">${svg('check')}</button></div>`).join('')}
@@ -302,6 +316,8 @@ const A={
   delSet(){const f=pend.onDel;closeSheet();f();render()},
   addSet(){const E=entry(),l=E.sets.at(-1);E.sets.push({w:l.w,r:l.r,d:false});save();render()},
   rest(d){if(+d.k&&S.cur.rest)S.cur.rest.end+=15000;else S.cur.rest=null;save();tick()},
+  watch(){if(!navigator.onLine)return toast('Videos need an internet connection.');ui.vid=entry().ex;render();scrollTo(0,0)},
+  unwatch(){ui.vid=null;keep()},cues(){ui.cues=!ui.cues;keep()},
   swap(){picker('Swap exercise','swapTo')},
   swapTo(d){const E=entry(),n=makeEntry({...E.target,ex:d.id,sets:E.sets.length,note:''});closeSheet();if(E.sets.some(s=>s.d)){S.cur.entries.splice(S.cur.i+1,0,n);E.sets=E.sets.filter(s=>s.d);S.cur.i++}else S.cur.entries[S.cur.i]=n;save();render();scrollTo(0,0)},
   addLive(){picker('Add exercise','addLiveTo')},
@@ -331,7 +347,7 @@ const A={
   },
   saveItem(){const{it,sets,min,max,rest,note}=pend;Object.assign(it,{sets:Math.min(20,Math.max(1,Math.round(sets)||1)),min:Math.max(1,Math.round(Math.min(min,max))||1),max:Math.max(1,Math.round(Math.max(min,max))||1),rest:Math.max(0,Math.round(rest)||0),note});save();closeSheet();render()},
   eq(d){ui.eq=d.k;document.querySelectorAll('[data-a=eq]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===d.k));lists()},
-  play(d,el){if(!navigator.onLine)return toast('Videos need an internet connection.');const v=document.createElement('div');v.className='vid';v.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${d.v}?autoplay=1&playsinline=1&rel=0" title="Technique video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;el.replaceWith(v)},
+  play(d,el){if(!navigator.onLine)return toast('Videos need an internet connection.');const v=document.createElement('div');v.className='vid';v.innerHTML=`<iframe src="${embed(d.v)}" title="Technique video" ${FRAME}></iframe>`;el.replaceWith(v)},
   newEx(){draft={isNew:true,id:uid(),name:'',eq:'kb',muscles:[],side:false,url:'',cues:''};go({t:'editEx'})},
   editEx(d){const e=ex(d.id);draft={...e,muscles:[...e.muscles],url:e.video?`https://youtu.be/${e.video}`:'',cues:e.cues.join('\n')};go({t:'editEx'})},
   dEq(d){draft.eq=d.k;keep()},dMus(d){const m=draft.muscles,i=m.indexOf(d.k);i<0?m.push(d.k):m.splice(i,1);keep()},dSide(d){draft.side=!!d.k;keep()},
@@ -390,6 +406,10 @@ document.addEventListener('pointerdown',e=>{
   g.addEventListener('pointermove',move);g.addEventListener('pointerup',end,{once:true});g.addEventListener('pointercancel',end,{once:true});
 });
 addEventListener('storage',e=>{if(e.key===KEY){try{S=load();closeSheet();render()}catch{}}});
-if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol!=='file:'){
+  // Load a new release at once, unless the person is in the middle of something.
+  if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!stack.length&&!sheetFn)location.reload()});
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 render();
 }
