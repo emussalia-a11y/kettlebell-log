@@ -14,12 +14,18 @@ function docs(S){
   return D;
 }
 const splitKey=k=>{const i=k.indexOf('/');return[k.slice(0,i),k.slice(i+1)]};
-// People can paste the code from the email, or the sign-in link when the email has no code.
+// People can paste the code from the email, the link itself, or what the page behind the link copies.
 function proof(email,text){
   let t=String(text||'').trim();try{t=decodeURIComponent(t)}catch{}
+  const x=t.match(/access_token=([\w.-]+)/),y=t.match(/refresh_token=([\w-]+)/);if(x&&y)return{session:{access_token:x[1],refresh_token:y[1]}};
   const m=t.replace(/&amp;/g,'&').match(/[?&]token=([\w-]{20,})&type=(signup|magiclink|email)\b/);
   if(m)return{token_hash:m[1],type:m[2]};
-  const c=t.replace(/\s/g,'');return/^\d{6,8}$/.test(c)?{email,token:c,type:'email'}:null;
+  const c=t.replace(/\s/g,'');return email&&/^\d{6,8}$/.test(c)?{email,token:c,type:'email'}:null;
+}
+// A copied session is renewed at once. The copy left in the clipboard stops working at the next renewal, within an hour or so.
+async function enter(sb,p){
+  if(!p.session)return sb.auth.verifyOtp(p);
+  const r=await sb.auth.setSession(p.session);return r.error?r:sb.auth.refreshSession();
 }
 const emptyShadow=owner=>({owner,cursor:0,items:{}});
 // What this phone changed since the last sync.
@@ -57,4 +63,4 @@ function pull(S,sh,rows,fix,factory,newId){
   for(const r of rows)if(r.rev>sh.cursor)sh.cursor=r.rev;
   return{changed,copies};
 }
-if(typeof module!=='undefined')module.exports={canon,mark,docs,pending,pushed,pull,emptyShadow,proof,SETTINGS};
+if(typeof module!=='undefined')module.exports={canon,mark,docs,pending,pushed,pull,emptyShadow,proof,enter,SETTINGS};

@@ -254,9 +254,11 @@ editEx(){
 },
   signin(){
     const f=ui.auth||{};
-    return head(f.sent?'Check your email':'Sign in')+(f.sent?`<p class="m" style="margin-top:6px">We sent it to ${esc(f.email)}. It can take a minute, and it may land in spam.</p><p class="m gap">Type the code. If the email only has a link, do not open or preview it, because it works only once. Copy its address on a computer and paste it here.</p><label class="field">Code or link<input id="code" data-auth="code" autocomplete="one-time-code" value="${esc(f.code||'')}"></label><button class="cta" style="margin-top:20px" data-a="verify" ${f.busy?'disabled':''}>Sign in</button><button class="cta alt" style="margin-top:10px" data-a="otherEmail">Use another email</button>`
-    :`<p class="m" style="margin-top:6px">Your routines and history are saved in your account, so you can use them on another phone and with Claude. The first time, this creates the account.</p><label class="field">Email<input id="email" data-auth="email" type="email" inputmode="email" autocomplete="email" value="${esc(f.email||'')}"></label><button class="cta" style="margin-top:20px" data-a="sendCode" ${f.busy?'disabled':''}>Continue</button>`);
+    return head(f.sent?'Check your email':'Sign in')+(f.sent?`<p class="m" style="margin-top:6px">${f.email?`We sent it to ${esc(f.email)}. It`:'The email'} can take a minute, and it may land in spam.</p><p class="m gap">Type the code. If the email has a link instead, open it, tap Copy sign-in and paste it here.</p><label class="field">Code or copied sign-in<input id="code" data-auth="code" autocomplete="one-time-code" value="${esc(f.code||'')}"></label><button class="cta" style="margin-top:20px" data-a="verify" ${f.busy?'disabled':''}>Sign in</button><button class="cta alt" style="margin-top:10px" data-a="otherEmail">Use another email</button>`
+    :`<p class="m" style="margin-top:6px">Your routines and history are saved in your account, so you can use them on another phone and with Claude. The first time, this creates the account.</p><label class="field">Email<input id="email" data-auth="email" type="email" inputmode="email" autocomplete="email" value="${esc(f.email||'')}"></label><button class="cta" style="margin-top:20px" data-a="sendCode" ${f.busy?'disabled':''}>Continue</button><button class="cta alt" style="margin-top:10px" data-a="haveCode">I already have a code or link</button>`);
   },
+  // Where the link in the email lands. On iPhone it opens in Safari, which does not share data with the Home Screen app.
+  link(){return head('Almost there')+`<p class="m" style="margin-top:6px">Tap Copy sign-in. Then open Kettlebell log from your Home Screen, go to Settings, Sign in, and paste it there. Do not send it to anyone, because it opens your account.</p><button class="cta" style="margin-top:20px" data-a="copyLink">Copy sign-in</button><button class="cta alt" style="margin-top:10px" data-a="useHere">Sign in here, in this browser</button>`},
   assistant(){
     const M=Object.entries(S.memories).sort((a,b)=>b[1].at-a[1].at);
     return head('Claude')+`<p class="m" style="margin-top:6px">Claude can see your routines, progress and notes, and create or change routines. It cannot touch your workout history.</p>
@@ -546,15 +548,18 @@ const A={
     const f=ui.auth,email=(f.email||'').trim();if(!/^\S+@\S+\.\S+$/.test(email))return toast('Check your email address.');
     if(!navigator.onLine)return toast('You need an internet connection to sign in.');
     f.busy=true;keep();
-    try{const{error}=await(await cloud()).auth.signInWithOtp({email,options:{shouldCreateUser:true}});f.busy=false;if(error)throw error;f.email=email;f.sent=true;f.code='';keep();$('#code')?.focus()}
+    try{const{error}=await(await cloud()).auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:new URL('./',location.href.split('#')[0]).href}});f.busy=false;if(error)throw error;f.email=email;f.sent=true;f.code='';keep();$('#code')?.focus()}
     catch(e){f.busy=false;keep();toast(e.status===429?'Too many emails requested. Wait a while and try again.':'The email could not be sent. Try again.')}
   },
+  haveCode(){ui.auth.sent=true;ui.auth.code='';keep();$('#code')?.focus()},
+  async copyLink(){try{await navigator.clipboard.writeText(ui.link);toast('Copied. Paste it in the app.')}catch{toast('It could not be copied. Try again.')}},
+  useHere(){ui.auth={email:'',code:ui.link};A.verify()},
   otherEmail(){ui.auth={email:ui.auth.email};keep()},
   async verify(){
-    const f=ui.auth,p=proof(f.email,f.code);if(!p)return toast('Enter the full code, or paste the full link.');
+    const f=ui.auth,p=proof(f.email,f.code);if(!p)return toast(f.email?'Enter the full code, or paste what you copied.':'Paste what you copied. To use a code, enter your email first.');
     f.busy=true;keep();
     try{
-      const{data,error}=await sb.auth.verifyOtp(p);f.busy=false;if(error)throw error;
+      const{data,error}=await enter(await cloud(),p);f.busy=false;if(error)throw error;
       if(shadow?.owner&&shadow.owner!==data.user.id){await sb.auth.signOut({scope:'local'});user=null;ui.auth={};keep();return toast('This phone has the log of another account. Sign in with that one, or erase it in Settings.')}
       user=data.user;ui.auth=null;back();toast('You are signed in.');setTimeout(sync,300);
     }catch{f.busy=false;keep();toast('That did not work. Codes and links can be used once. Ask for a new one.')}
@@ -632,4 +637,6 @@ if('serviceWorker'in navigator&&location.protocol!=='file:'){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 render();resume();
+if(CLOUD&&/[#&]access_token=/.test(location.hash)){ui.link=location.hash.slice(1);window.history.replaceState(window.history.state,'',location.pathname);go({t:'link'})}
+else if(/[#&]error_code=/.test(location.hash)){window.history.replaceState(window.history.state,'',location.pathname);toast('That link was already used or expired. Ask for a new one.')}
 }
