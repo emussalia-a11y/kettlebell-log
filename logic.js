@@ -16,7 +16,10 @@ function plan(item,adapt,hinge){
 // Bodyweight, bands, cardio and stretches are logged without a weight.
 const loaded=eq=>!['body','band','cardio','stretch'].includes(eq);
 function suggest(eq,t,last,bells,step,inc=1){
-  const fill=f=>Array.from({length:t.sets},(_,i)=>f(i));
+  const fill=f=>Array.from({length:t.sets},(_,i)=>f(i)),fit=r=>Math.max(t.min,Math.min(t.max,r));
+  // A program can fix the weight, or ask for an easier week that repeats the last one.
+  if(t.kg!=null&&loaded(eq)){const L=last?.sets||[],same=L.length&&Math.max(...L.map(s=>s.w||0))===t.kg;return{w:t.kg,reps:fill(i=>same?fit((L[i]??L.at(-1)).r+(t.easy?0:inc)):t.min),kind:'plan'}}
+  if(t.easy&&last)return{w:Math.max(...last.sets.map(s=>s.w||0)),reps:fill(i=>fit((last.sets[i]??last.sets.at(-1)).r)),kind:'easy'};
   if(!last)return{w:eq==='kb'?bells[0]??12:loaded(eq)?null:0,reps:fill(()=>t.min),kind:'first'};
   const S=last.sets,w=Math.max(...S.map(s=>s.w||0));
   const top=S.length>=Math.min(t.sets,last.e.target.sets)&&S.every(s=>(s.w||0)===w&&s.r>=t.max);
@@ -42,10 +45,24 @@ function records(sessions,s){
   }
   return out;
 }
+// Easier weeks do not count as the level to build on.
+const basis=(sessions,ex)=>{const L=logs(sessions,ex);return L.findLast(h=>!h.e.target.easy)||L.at(-1)};
+
+// Programs: weeks of training days. The newest one counts, unless it was ended. A day waits until it is trained or skipped.
+const currentProgram=L=>{const p=[...(L||[])].sort((a,b)=>b.at-a.at)[0];return p?.on?p:null};
+function programState(p,sessions){
+  const by=new Map();for(const s of sessions)if(s.rid===p.id&&s.day)by.set(s.day,s);
+  const weeks=p.weeks.map((w,i)=>{const days=w.days.map((d,k)=>({...d,n:k+1,session:by.get(d.id)||null,skipped:!by.has(d.id)&&p.skip.includes(d.id)})),done=days.filter(d=>d.session||d.skipped).length;return{...w,n:i+1,days,done,over:done===days.length}});
+  const week=weeks.find(w=>!w.over)||null,day=week?.days.find(d=>!d.session&&!d.skipped)||null,all=weeks.flatMap(w=>w.days);
+  return{weeks,week,day,trained:all.filter(d=>d.session).length,done:all.filter(d=>d.session||d.skipped).length,total:all.length,over:!week&&all.length>0};
+}
+// Day ids are never reused, because workouts and skipped days point to them.
+const dayIds=(p,sessions)=>{let n=Math.max(0,...[...p.weeks.flatMap(w=>w.days.map(d=>d.id)),...p.skip,...sessions.filter(s=>s.rid===p.id&&s.day).map(s=>s.day)].map(x=>+x.slice(1)||0));return()=>'d'+ ++n};
+const dayPlan=(w,d)=>d.items.map(i=>w.easy?{...i,easy:true}:{...i});
 function nextRoutine(routines,sessions){
   const on=routines.filter(r=>r.on&&r.items.length);
   if(!on.length)return routines.find(r=>r.items.length)||null;
   const last=[...sessions].sort((a,b)=>b.t0-a.t0).find(s=>on.some(r=>r.id===s.rid));
   return last?on[(on.findIndex(r=>r.id===last.rid)+1)%on.length]:on[0];
 }
-if(typeof module!=='undefined')module.exports={loaded,plan,suggest,records,nextRoutine,weekNo,weekStart,logs,best};
+if(typeof module!=='undefined')module.exports={dayIds,basis,currentProgram,programState,dayPlan,loaded,plan,suggest,records,nextRoutine,weekNo,weekStart,logs,best};

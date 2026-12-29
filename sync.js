@@ -7,12 +7,15 @@ const without=({id,...x})=>x;
 function docs(S){
   const D=new Map();
   for(const r of S.routines)D.set('routine/'+r.id,without(r));
+  for(const p of S.programs||[])D.set('program/'+p.id,without(p));
   for(const s of S.sessions)D.set('session/'+s.id,without(s));
   for(const[id,e]of Object.entries(S.custom))D.set('custom/'+id,without(e));
   for(const[id,m]of Object.entries(S.memories))D.set('memory/'+id,m);
   D.set('settings/settings',{...Object.fromEntries(SETTINGS.map(k=>[k,S[k]])),order:S.routines.map(r=>r.id),tz:S.tz||''});
   return D;
 }
+// What a program says, apart from the days that were skipped and whether it is in use.
+const body=p=>mark({name:p.name,about:p.about,weeks:p.weeks});
 const splitKey=k=>{const i=k.indexOf('/');return[k.slice(0,i),k.slice(i+1)]};
 // People can paste the code from the email, the link itself, or what the page behind the link copies.
 function proof(email,text){
@@ -27,22 +30,24 @@ async function enter(sb,p){
   if(!p.session)return sb.auth.verifyOtp(p);
   const r=await sb.auth.setSession(p.session);return r.error?r:sb.auth.refreshSession();
 }
-const emptyShadow=owner=>({owner,cursor:0,items:{}});
+const emptyShadow=owner=>({v:2,owner,cursor:0,items:{}});
+// Versions before programs skipped them, so the first sync after the update reads everything again.
+const upgrade=sh=>{if(sh&&sh.v!==2){sh.v=2;sh.cursor=0;for(const k of Object.keys(sh.items))if(k.startsWith('program/'))delete sh.items[k]}return sh};
 // What this phone changed since the last sync.
 function pending(S,sh){
   const D=docs(S),out=[];
   for(const[key,data]of D){const o=sh.items[key],h=mark(data);if(o?.h!==h){const[kind,id]=splitKey(key);out.push({kind,id,data,base:o?.rev||0,h})}}
-  for(const[key,o]of Object.entries(sh.items))if(!o.gone&&!D.has(key)){const[kind,id]=splitKey(key);out.push({kind,id,deleted:true,base:o.rev,h:null})}
+  for(const[key,o]of Object.entries(sh.items))if(!o.gone&&!D.has(key)){const[kind,id]=splitKey(key);out.push({kind,id,deleted:true,...(kind==='program'?{data:{}}:{}),base:o.rev,h:null})}
   return out;
 }
 function pushed(sh,sent,done){
-  for(const d of done){const c=sent.find(x=>x.kind===d.kind&&x.id===d.id),key=d.kind+'/'+d.id;sh.items[key]=c.deleted?{rev:d.rev,gone:true}:{rev:d.rev,h:c.h,...(c.kind==='settings'?{full:c.data}:{})}}
+  for(const d of done){const c=sent.find(x=>x.kind===d.kind&&x.id===d.id),key=d.kind+'/'+d.id;sh.items[key]=c.deleted?{rev:d.rev,gone:true}:{rev:d.rev,h:c.h,...(c.kind==='settings'?{full:c.data}:c.kind==='program'?{b:body(c.data)}:{})}}
 }
 // Applies rows from the account. fix() cleans a row the way the app cleans its own data; factory holds the starting routines.
 function pull(S,sh,rows,fix,factory,newId){
   let changed=false;const copies=[];
   const set=(kind,id,data)=>{changed=true;
-    if(kind==='routine'||kind==='session'){const L=kind==='routine'?S.routines:S.sessions,i=L.findIndex(x=>x.id===id);if(!data){if(i>=0)L.splice(i,1)}else if(i>=0)L[i]={id,...data};else L.push({id,...data})}
+    if(kind==='routine'||kind==='session'||kind==='program'){const L=kind==='routine'?S.routines:kind==='session'?S.sessions:S.programs,i=L.findIndex(x=>x.id===id);if(!data){if(i>=0)L.splice(i,1)}else if(i>=0)L[i]={id,...data};else L.push({id,...data})}
     else if(kind==='custom'){if(data)S.custom[id]={id,...data};else delete S.custom[id]}
     else if(kind==='memory'){if(data)S.memories[id]=data;else delete S.memories[id]}
     else if(data){for(const k of SETTINGS)if(k in data)S[k]=data[k];const o=data.order||[],at=r=>{const i=o.indexOf(r.id);return i<0?1e9:i};S.routines.sort((a,b)=>at(a)-at(b))}
@@ -56,11 +61,13 @@ function pull(S,sh,rows,fix,factory,newId){
     if(untouched||mine&&theirs&&mark(theirs)===h){if(!(mine&&theirs&&mark(theirs)===h)&&(mine||theirs))set(kind,id,theirs)}
     else if(kind==='settings'){const was=o?.full||{},m={...theirs};for(const k of Object.keys(mine))if(canon(mine[k])!==canon(was[k]))m[k]=mine[k];set(kind,id,m);sh.items[key]={rev,h:'',full:theirs};continue}
     else if(kind==='routine'&&theirs){if(mine){const c={...mine,id:newId(),name:mine.name+' (this phone)',on:false};S.routines.push(c);copies.push(c.name)}set(kind,id,theirs)}
+    // Changed by Claude while this phone skipped a day: keep both. If the phone edited it too, its version stays as a copy.
+    else if(kind==='program'&&theirs&&mine){if(o?.b!==body(mine)&&body(mine)!==body(theirs)){const c={...mine,id:newId(),name:mine.name+' (this phone)',on:false,at:0};S.programs.push(c);copies.push(c.name)}set(kind,id,{...theirs,skip:[...new Set([...theirs.skip,...mine.skip])]});sh.items[key]={rev,h:mark(theirs),b:body(theirs)};continue}
     else{sh.items[key]={rev,h:'',...(mine?{}:{h:'-'})};continue} // The phone keeps its version and sends it next.
     const now=docs(S).get(key);
-    sh.items[key]=theirs?{rev,h:mark(now),...(kind==='settings'?{full:now}:{})}:{rev,gone:true};
+    sh.items[key]=theirs?{rev,h:mark(now),...(kind==='settings'?{full:now}:kind==='program'?{b:body(now)}:{})}:{rev,gone:true};
   }
   for(const r of rows)if(r.rev>sh.cursor)sh.cursor=r.rev;
   return{changed,copies};
 }
-if(typeof module!=='undefined')module.exports={canon,mark,docs,pending,pushed,pull,emptyShadow,proof,enter,SETTINGS};
+if(typeof module!=='undefined')module.exports={upgrade,canon,mark,docs,pending,pushed,pull,emptyShadow,proof,enter,SETTINGS};
