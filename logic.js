@@ -5,12 +5,8 @@ const weekStart=t=>{const d=new Date(dayStart(t));d.setDate(d.getDate()-(d.getDa
 const weekNo=(start,now)=>start?Math.floor(Math.round((dayStart(now)-dayStart(start))/DAY)/7)+1:1;
 const logs=(sessions,ex)=>sessions.flatMap(s=>s.entries.filter(e=>e.ex===ex&&e.sets.some(x=>x.d)).map(e=>({s,e,sets:e.sets.filter(x=>x.d)}))).sort((a,b)=>a.s.t0-b.s.t0);
 
-// Today's version of a routine item: 2 sets in weeks 1-2, deadlifts until the hinge is solid.
-function plan(item,adapt,hinge){
-  if(item.hinge&&!hinge)return{ex:'kb-deadlift',sets:3,min:10,max:10,rest:120,note:'In place of swings until your hinge is solid'};
-  const{hinge:_,...r}=item;
-  return{...r,sets:adapt?Math.min(2,item.sets):item.sets};
-}
+// Older routines could hold swings that showed as deadlifts until a setting was turned on. Now they say what they are.
+const settle=(i,swings)=>{if(!i.hinge)return i;const{hinge:_,...r}=i;return swings?r:{ex:'kb-deadlift',sets:3,min:10,max:10,rest:120,note:''}};
 
 // Double progression: add reps until every set reaches the top of the range, then add weight.
 // Bodyweight, bands, cardio and stretches are logged without a weight.
@@ -65,4 +61,4 @@ function nextRoutine(routines,sessions){
   const last=[...sessions].sort((a,b)=>b.t0-a.t0).find(s=>on.some(r=>r.id===s.rid));
   return last?on[(on.findIndex(r=>r.id===last.rid)+1)%on.length]:on[0];
 }
-if(typeof module!=='undefined')module.exports={dayIds,basis,currentProgram,programState,dayPlan,loaded,plan,suggest,records,nextRoutine,weekNo,weekStart,logs,best};
+if(typeof module!=='undefined')module.exports={dayIds,basis,currentProgram,programState,dayPlan,loaded,settle,suggest,records,nextRoutine,weekNo,weekStart,logs,best};

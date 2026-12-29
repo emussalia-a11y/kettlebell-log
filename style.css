@@ -81,7 +81,7 @@ body::after{content:"";position:fixed;inset:auto 0 0;height:calc(var(--dock) + 8
 .orb{position:relative;display:block;width:min(258px,70vw);aspect-ratio:1;margin:20px auto 14px}
 .ring{position:absolute;inset:0;width:100%;height:100%}.ring circle{fill:none;stroke:var(--fill);stroke-width:6;stroke-linecap:round}
 .ring .f{stroke:var(--acc);opacity:0}.ring .f.on{opacity:1}
-.art{position:absolute;left:23%;top:15%;width:54%;transform-origin:50% 8%;filter:drop-shadow(0 16px 18px #0006)}
+.fig{position:absolute;inset:14% 13%;background:center/contain no-repeat}
 .wkn{color:var(--mute);font-size:15px;margin-bottom:20px}.wkn b{color:var(--ink);font-weight:650;font-size:17px}
 .boot .ring .f.on,.close .f.on{animation:draw .8s cubic-bezier(.32,.72,0,1) calc(var(--i)*70ms) both}
 @keyframes draw{from{stroke-dashoffset:var(--l);opacity:0}1%{opacity:1}to{stroke-dashoffset:0;opacity:1}}

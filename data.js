@@ -29,7 +29,7 @@ const ROUTINES = [
     {ex:'single-leg-rdl',sets:3,min:8,max:12,rest:120,note:''},
     {ex:'pallof-press',sets:2,min:10,max:10,rest:75,note:''}]},
   {id:'b',name:'Day B',on:true,items:[
-    {ex:'swing',sets:8,min:10,max:10,rest:60,note:'',hinge:true},
+    {ex:'kb-deadlift',sets:3,min:10,max:10,rest:120,note:''},
     {ex:'split-squat',sets:3,min:8,max:15,rest:120,note:''},
     {ex:'lat-pulldown',sets:3,min:8,max:12,rest:120,note:''},
     {ex:'one-arm-press',sets:3,min:6,max:12,rest:120,note:''},
@@ -37,8 +37,6 @@ const ROUTINES = [
     {ex:'triceps-pressdown',sets:2,min:10,max:15,rest:75,note:''}]}
 ];
 const SOURCES = [
-  ['Strength','In a 6-week trial, kettlebells improved strength and power, but weightlifting built more strength.','J Strength Cond Res, 2012','https://pubmed.ncbi.nlm.nih.gov/22344061/'],
   ['Muscle','Growth looks similar across loads when sets are hard. Heavy loads win for strength.','Med Sci Sports Exerc, 2021','https://pubmed.ncbi.nlm.nih.gov/33433148/'],
-  ['Confidence','A scoping review rated confidence in reported kettlebell effects as low to very low.','BMC Sports Sci Med Rehabil, 2019','https://pmc.ncbi.nlm.nih.gov/articles/PMC6719359'],
   ['Frequency','Guidance favors training each major muscle group at least twice a week.','ACSM, 2026','https://acsm.org/resistance-training-guidelines-update-2026/']
 ];
