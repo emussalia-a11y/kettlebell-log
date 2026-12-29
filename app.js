@@ -108,9 +108,11 @@ const muscleMap=f=>{
 const bodyArt=ids=>{
   const F=ids.map(id=>{const e=ex(id);return e.fine||base[id]?.fine||e.muscles.flatMap(m=>PART[m]||[])}),main=new Set(F.map(f=>f[0]).filter(Boolean)),help=new Set(F.flat()),key='art'+[...main]+'|'+[...help];
   if(!MAPS.has(key)){
-    const both=(d,c)=>d?`<path fill="${c}" d="${d}"/><path fill="${c}" transform="translate(400.3 0) scale(-1 1)" d="${d}"/>`:'',gray='#8c8f98',
-      one=(v,x)=>`<g transform="translate(${x} 0)">${both(v.rest,gray)}${v.m.map((d,i)=>both(d,main.has(FINES[i])?'#2f6bff':help.has(FINES[i])?'#86a9ff':gray)).join('')}</g>`;
-    MAPS.set(key,URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 60 880 900">${one(BODYMAP[0],0)}${one(BODYMAP[1],460)}</svg>`],{type:'image/svg+xml'})));
+    // One whole silhouette with the muscles on top. Opacity on the group keeps it even where shapes meet, in light and dark.
+    const both=d=>d?`<path d="${d}"/><path transform="translate(400.3 0) scale(-1 1)" d="${d}"/>`:'',
+      set=(c,o,L)=>`<g fill="${c}" stroke="${c}" stroke-width="3" stroke-linejoin="round" opacity="${o}">${L.map(both).join('')}</g>`,
+      one=(v,x)=>{const pick=t=>v.m.filter((_,i)=>(main.has(FINES[i])?2:help.has(FINES[i])?1:0)===t);return`<g transform="translate(${x} 0)">${set('#8c8f98',.34,[v.outline])}${set('#8c8f98',.26,pick(0))}${set('#2f6bff',.5,pick(1))}${set('#2f6bff',1,pick(2))}</g>`};
+    MAPS.set(key,URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 18 830 980">${one(BODYMAP[0],0)}${one(BODYMAP[1],430)}</svg>`],{type:'image/svg+xml'})));
   }
   return`<span class="fig" role="img" aria-label="${main.size?`Main muscles: ${[...main].join(', ')}`:'Body, front and back'}" style="background-image:url(${MAPS.get(key)})"></span>`;
 };
