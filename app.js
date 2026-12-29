@@ -4,11 +4,14 @@
 const KEY='kettlebell-log-v1';
 const fresh=()=>({v:1,custom:{},hidden:[],routines:structuredClone(ROUTINES),sessions:[],cur:null,bells:[12],start:null,adaptOff:false,hinge:false,step:2.5,goal:3,sound:true,backup:null,memories:{},programs:[]});
 const num=(x,d=0)=>Number.isFinite(+x)&&x!==null&&x!==''?+x:d;
-const target=t=>({sets:num(t?.sets,1),min:num(t?.min,1),max:num(t?.max,1),rest:num(t?.rest,120),note:String(t?.note??''),...(t?.kg==null?{}:{kg:num(t.kg)}),...(t?.rir==null?{}:{rir:num(t.rir)}),...(t?.easy?{easy:true}:{}),...(t?.warm?{warm:true}:{})});
+const specOf=p=>({...(['w','f','d'].includes(p?.t)?{t:p.t}:p?.rir==null?{}:{rir:num(p.rir)}),...(p?.t==='d'&&p.drops?{drops:num(p.drops,2)}:{})});
+const target=t=>tidy({sets:num(t?.sets,1),min:num(t?.min,1),max:num(t?.max,1),rest:num(t?.rest,120),note:String(t?.note??''),...(t?.kg==null?{}:{kg:num(t.kg)}),...(t?.rir==null?{}:{rir:num(t.rir)}),...(t?.easy?{easy:true}:{}),...(t?.warm?{warm:true}:{}),...(Array.isArray(t?.plan)&&t.plan.length?{plan:t.plan.map(specOf)}:{})});
+const weightOf=w=>w==null?null:num(w);
+const setOf=s=>({w:weightOf(s.w),r:num(s.r),d:!!s.d,...(['w','f','d'].includes(s.t)?{t:s.t}:{}),...(s.aim==null?{}:{aim:num(s.aim)}),...(s.rir==null?{}:{rir:num(s.rir)}),...(Array.isArray(s.drops)&&s.drops.length?{drops:s.drops.map(x=>({w:weightOf(x.w),r:num(x.r)}))}:{})});
 // Exercises that were merged point to the one that stayed, unless the person edited the old one.
 let ownEx={};
 const exId=id=>{id=String(id);return ownEx[id]?id:ALIAS[id]||id};
-const entryOf=e=>({ex:exId(e.ex),target:target(e.target),kind:String(e.kind??''),from:num(e.from),buy:e.buy?num(e.buy):null,note:String(e.note??''),sets:(e.sets||[]).map(s=>({w:s.w===null?null:num(s.w),r:num(s.r),d:!!s.d}))});
+const entryOf=e=>({ex:exId(e.ex),target:target(e.target),kind:String(e.kind??''),from:num(e.from),buy:e.buy?num(e.buy):null,note:String(e.note??''),sets:(e.sets||[]).map(setOf)});
 const sessionOf=s=>({id:String(s.id),rid:String(s.rid),name:String(s.name),t0:num(s.t0),t1:num(s.t1),note:String(s.note??''),...(s.day?{day:String(s.day)}:{}),entries:(s.entries||[]).map(entryOf)});
 const routineOf=(r,swings=false)=>({id:String(r.id),name:String(r.name),on:!!r.on,items:(r.items||[]).map(i=>{i=settle(i,swings);return{ex:exId(i.ex),...target(i)}})});
 const programOf=p=>({id:String(p.id),name:String(p.name),about:String(p.about??''),on:!!p.on,at:num(p.at),skip:(p.skip||[]).map(String),weeks:(p.weeks||[]).map(w=>({focus:String(w.focus??''),easy:!!w.easy,days:(w.days||[]).map(d=>({id:String(d.id),name:String(d.name),items:(d.items||[]).map(i=>({ex:exId(i.ex),...target(i)}))}))}))});
@@ -68,7 +71,15 @@ const COLORS=[[6,'#77777a','#fff'],[8,'#ef8db3','#171718'],[12,'#1f5eff','#fff']
 const color=w=>{const c=COLORS.find(c=>w<=c[0]);return c?[c[1],c[2]]:['#4a4a4e','#fff']};
 const cvar=w=>{const[c,o]=color(w);return`--c:${c};--o:${o}`};
 const range=t=>t.min===t.max?`${t.max}`:`${t.min}–${t.max}`;
-const dose=(t,e)=>`${t.sets} × ${range(t)}${unit(e)}${e.side?' per side':''}`;
+const dose=(t,e)=>{const w=t.warm?0:specs(t).filter(p=>p.t==='w').length;return`${t.sets-w} × ${range(t)}${unit(e)}${e.side?' per side':''}${w?`, plus ${plural(w,'warm-up')}`:''}`};
+// Each set has a letter or its number: W warm-up, F to failure, D drop set.
+const KIND={w:['W','Warm-up'],f:['F','To failure'],d:['D','Drop set']};
+const marks=E=>{let n=0;return E.sets.map(s=>{const t=warmSet(E,s)?'w':s.t||'';return[t,t?KIND[t][0]:++n]})};
+const setName=(E,j)=>{const[t,m]=marks(E)[j];return t?t==='w'?'Warm-up set':KIND[t][1]+(t==='f'?' set':''):`Set ${m}`}; // The same number the row shows.
+const rv=v=>v>=4?'4+':v;
+const planOf=s=>({...(s.t?{t:s.t}:s.aim!=null?{rir:s.aim}:{}),...(s.t==='d'?{drops:s.drops?.length||2}:{})});
+// How hard to push, set by set. One label when they are all alike.
+const effort=(t,e)=>{if(t.warm)return'';const L=specs(t).filter(p=>p.t!=='w').map(p=>p.t?KIND[p.t][1]:e.u||p.rir==null?'':p.rir?`${p.rir} RIR`:'To failure');return new Set(L).size<2?L[0]||'':L.map(x=>x||'Normal').join(', ')};
 const setText=(s,e)=>loaded(e.eq)?`${kg(s.w)} kg × ${s.r}${unit(e)}`:`${s.r}${unit(e)||' reps'}`;
 const sorted=()=>[...S.sessions].sort((a,b)=>b.t0-a.t0);
 const setsIn=s=>{const w=work(s),n=w.reduce((a,e)=>a+e.sets.length,0);return n||!s.entries.length||w.length?plural(n,'set'):'warm-up only'};
@@ -120,12 +131,13 @@ const bodyArt=ids=>{
   return`<span class="fig" role="img" aria-label="${main.size?`Main muscles: ${[...main].join(', ')}`:'Body, front and back'}" style="background-image:url(${MAPS.get(key)})"></span>`;
 };
 const mapThumb=e=>`<span class="th map" style="background-image:url(${muscleMap(e.fine||base[e.id]?.fine||e.muscles.flatMap(m=>PART[m]||[]))})"><i>${dot(e)}</i></span>`;
-// How hard to push, when a program says so, and the note.
-const extra=(t,e)=>[t.rir!=null&&!e.u?t.rir?`Stop with ${plural(t.rir,'rep')} left`:'Go until you cannot do another clean rep':'',t.note].filter(Boolean).join('. ');
+const extra=(t,e)=>[effort(t,e),t.note].filter(Boolean).join('. ');
 const program=()=>currentProgram(S.programs);
 const lastOf=(id,warm)=>logs(S.sessions,id,!!warm).at(-1);
 const notesOf=id=>sorted().flatMap(s=>s.entries.filter(e=>e.ex===id&&e.note?.trim()).map(e=>({t:s.t0,note:e.note.trim()})));
-const hint=t=>{const e=ex(t.ex),s=suggest(e.eq,t,basis(S.sessions,t.ex,!!t.warm),S.bells,assisted(e)?-S.step:S.step,inc(e));if(s.w<0)s.w=0;return s};
+const hint=t=>fillSets(ex(t.ex),t,S.sessions,S.bells,S.step);
+// The same set of the last time: the first warm-up with the first warm-up, the first drop set with the first drop set.
+const before=(E,j)=>{const s=E.sets[j],w=warmSet(E,s),same=x=>w?warmSet(E,x):!warmSet(E,x)&&(x.t==='d')===(s.t==='d');return lastOf(E.ex,w)?.sets.filter(x=>w||(x.t==='d')===(s.t==='d'))[E.sets.slice(0,j).filter(same).length]};
 
 /* ---------- Navigation ---------- */
 const PAGE=40;
@@ -160,7 +172,7 @@ function render(){
   const h=$('h1',el);lip=h?h.offsetTop+h.offsetHeight-54:1e9;edgeBar();
   $('meta[name=theme-color]').content=getComputedStyle(document.body).backgroundColor;
   syncPlayer();watchMore();
-  tick();
+  askLeft();tick();
 }
 // The small title appears in the bar once the large one has scrolled under it.
 const edgeBar=()=>{const c=$('#app').classList,y=scrollY;c.toggle('moved',y>4);c.toggle('past',y>lip)};
@@ -182,7 +194,7 @@ const minutes=P=>Math.max(5,Math.round(P.reduce((a,t)=>a+t.sets*((ex(t.ex).u==='
 const weekRing=st=>{if(st){const{done:n,days:{length:goal}}=st.week;return{n,goal,text:`<b class="n">${n} of ${goal}</b> ${goal===1?'day':'days'} of week ${st.week.n}`}}
   const n=thisWeek().length;return{n,goal:Math.max(n,1),text:`<b class="n">${n}</b> ${n===1?'session':'sessions'} this week`}};
 const planRow=t=>{const e=ex(t.ex),s=hint(t),x=extra(t,e);return`<button class="it" data-a="exercise" data-id="${esc(t.ex)}">${dot(e,s.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${tag(t.warm)}${dose(t,e)}${loaded(e.eq)&&(e.eq!=='kb'||t.kg!=null)&&s.w!==null?`, ${kg(s.w)} kg`:''}${x?`. ${esc(x)}`:''}</span></span>${svg('go')}</button>`};
-const itemList=r=>`<h3>Exercises</h3><div id="items" class="list">${r.items.map((i,k)=>{const e=ex(i.ex);return`<div class="swipe" data-row data-k="${k}" data-swipe="delItem"><div class="under">Remove</div><div class="it over"><button class="grab" aria-label="Move ${esc(e.name)}. Use the arrow keys.">${svg('grab')}</button>${dot(e)}<button class="hit" data-a="item" data-k="${k}"><b>${esc(e.name)}</b><span class="m">${tag(i.warm)}${dose(i,e)}${i.rest?`, ${i.rest} s rest`:''}</span></button><button class="ic" data-a="delItem" data-k="${k}" aria-label="Remove ${esc(e.name)}">${svg('minus')}</button></div></div>`}).join('')}</div>`;
+const itemList=r=>`<h3>Exercises</h3><div id="items" class="list">${r.items.map((i,k)=>{const e=ex(i.ex);return`<div class="swipe" data-row data-k="${k}" data-swipe="delItem"><div class="under">Remove</div><div class="it over"><button class="grab" aria-label="Move ${esc(e.name)}. Use the arrow keys.">${svg('grab')}</button>${dot(e)}<button class="hit" data-a="item" data-k="${k}"><b>${esc(e.name)}</b><span class="m">${tag(i.warm)}${dose(i,e)}${i.rest?`, ${i.rest} s rest`:''}${(x=>x?`. ${x}`:'')(effort(i,e))}</span></button><button class="ic" data-a="delItem" data-k="${k}" aria-label="Remove ${esc(e.name)}">${svg('minus')}</button></div></div>`}).join('')}</div>`;
 const meter=st=>`<span class="meter" aria-hidden="true">${st.weeks.map(w=>`<i><b style="transform:scaleX(${w.days.length?w.done/w.days.length:0})"></b></i>`).join('')}</span>`;
 const progRow=(p,st)=>`<button class="it" data-a="program" data-id="${esc(p.id)}"><span class="sp"><b>${esc(p.name)}</b><span class="m">${st.over?`Finished, ${plural(st.trained,'workout')}`:`${st.done} of ${plural(st.total,'day')} done${st.week?.focus?`. This week: ${esc(st.week.focus)}`:''}`}</span>${meter(st)}</span>${svg('go')}</button>`;
 
@@ -241,18 +253,20 @@ live(){
   let h=`<header class="nav live"><span><button class="ic glass" data-a="back" aria-label="Minimize workout">${svg('down')}</button></span><b class="n" id="clock"></b><span class="acts"><button class="pill glass" data-a="finish">Finish</button></span></header>
   <div class="track" aria-hidden="true">${c.entries.map((x,k)=>`<i class="${k===c.i?'now':''}"><b style="transform:scaleX(${x.sets.length?x.sets.filter(s=>s.d).length/x.sets.length:0})"></b></i>`).join('')}</div>`;
   if(E){
-    const e=ex(E.ex),L=lastOf(E.ex,E.target.warm),nw=!loaded(e.eq),done=E.sets.every(s=>s.d);
+    const e=ex(E.ex),nw=!loaded(e.eq),done=E.sets.every(s=>s.d),W=isWarm(E),M=marks(E),rir=!e.u&&!W,now=E.sets.findIndex(s=>!s.d),cls=`${nw?'nw ':''}${rir?'':'nr'}`;
     const tips={plan:`Your program sets ${kg(E.sets[0]?.w??0)} kg for today.`,easy:'Same weight as last time and no extra reps. You should finish feeling fresh.',first:e.eq==='kb'?`First time. Start with ${kg(E.sets[0]?.w||S.bells[0])} kg and note how it feels.`:!nw?e.u?'First time. Pick a weight you can hold with good form.':`First time. Pick a weight you could lift about ${E.target.min+3} times.`:e.u?'First time. Go at a pace you can keep and note how long you last.':'First time. Do clean reps and note where you stop.',
       up:`You hit ${E.target.max} ${word(e)} in every set with ${kg(E.from)} kg. ${assisted(e)?'Use less assistance today.':'Time to go heavier.'}`,
-      maxed:`You have reached the top of the range. ${e.u?'Make the range longer or pick a harder version.':'Lower more slowly or add a pause.'}${E.buy?` ${kg(E.buy)} kg is the next kettlebell size.`:''}`,
-      reps:`Try to add ${{s:'5 seconds',m:'a minute'}[e.u]||'a rep'}. ${nw?`The goal is ${E.target.max} ${word(e)} in every set.`:`When every set reaches ${E.target.max}, ${assisted(e)?'use less assistance':'go heavier'}.`}`};
-    h+=`<div class="stage"><h1>${esc(e.name)}</h1>${E.target.warm?`<p class="tagline">${TAG}<span class="m">Not counted in your progress</span></p>`:''}<p class="m" style="margin-top:6px">${dose(E.target,e)}${(x=>x?`. ${esc(x)}`:'')(extra(E.target,e))}</p>
+      maxed:`You have reached the top of the range. ${e.u?'Make the range longer or pick a harder version.':'Lower more slowly or add a pause.'}${E.buy?` ${kg(E.buy)} kg is the next kettlebell size.`:''}`
+    };
+    h+=`<div class="stage"><h1>${esc(e.name)}</h1>${W?`<p class="tagline">${TAG}<span class="m">Not counted in your progress</span></p>`:''}<p class="m" style="margin-top:6px">${dose(tidy({...E.target,sets:E.sets.length,plan:E.sets.map(planOf)}),e)}${E.target.note?`. ${esc(E.target.note)}`:''}</p>
     ${e.video&&ui.vid!==E.ex?`<button class="watch" data-a="watch"><span class="th" style="background-image:url(https://i.ytimg.com/vi/${e.video}/mqdefault.jpg)"><i><svg viewBox="0 0 24 24"><path d="M4 2l18 10L4 22z"/></svg></i></span><span class="sp"><b>Watch technique</b><span class="m">${esc(e.channel||'YouTube')}</span></span></button>`:''}
-    <div class="row wrap gap">${e.cues.length?`<button class="pill" data-a="cues" aria-expanded="${!!ui.cues}">${ui.cues?'Hide key points':'Key points'}</button>`:''}<button class="pill" data-a="swap">Swap</button><button class="pill" data-a="warmLive" aria-pressed="${!!E.target.warm}">Warm-up</button></div>
+    <div class="row wrap gap">${e.cues.length?`<button class="pill" data-a="cues" aria-expanded="${!!ui.cues}">${ui.cues?'Hide key points':'Key points'}</button>`:''}<button class="pill" data-a="swap">Swap</button></div>
     ${ui.cues&&e.cues.length?`<ul class="gap">${e.cues.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
-    ${tips[E.kind]?`<div class="goal"><b>${{plan:'Weight for today',easy:'Easier week',first:'Find your starting point',up:assisted(e)?'Use less assistance':'Go up in weight',maxed:'Make it harder',reps:'Goal for today'}[E.kind]}</b><p class="m">${tips[E.kind]}</p></div>`:''}
-    <div class="list sets"><div class="set hd ${nw?'nw':''}"><span></span><span>Last time</span>${nw?'':'<span>Weight</span>'}<span>${Word(e)}</span><span></span></div>
-    ${E.sets.map((s,j)=>`<div class="swipe" ${E.sets.length>1?`data-swipe="rmSet" data-j="${j}"`:''}><div class="under">Remove</div><div class="over set ${nw?'nw':''} ${s.d?'done':''}"><b>${j+1}</b><span class="m n">${L?.sets[j]?(nw?L.sets[j].r:`${kg(L.sets[j].w)} × ${L.sets[j].r}`):'–'}</span>${nw?'':`<button class="v n" data-a="editSet" data-j="${j}" aria-label="Weight, set ${j+1}">${s.w===null?'?':kg(s.w)}</button>`}<button class="v n" data-a="editSet" data-j="${j}" aria-label="${Word(e)}, set ${j+1}">${s.r}</button><button class="ok" data-a="check" data-j="${j}" aria-pressed="${s.d}" aria-label="Complete set ${j+1}">${svg('check')}</button></div></div>`).join('')}<button class="addrow" data-a="addSet">${svg('plus')}Add set</button></div>
+    ${tips[E.kind]&&!W?`<div class="goal"><b>${{plan:'Weight for today',easy:'Easier week',first:'Find your starting point',up:assisted(e)?'Use less assistance':'Go up in weight',maxed:'Make it harder'}[E.kind]}</b><p class="m">${tips[E.kind]}</p></div>`:''}
+    <div class="list sets"><div class="set hd ${cls}"><span></span>${nw?'':'<span>Weight</span>'}<span>${Word(e)}</span>${rir?'<span>RIR</span>':''}<span></span></div>
+    ${E.sets.map((s,j)=>{const[t,m]=M[j],on=j===now,num=(x,k)=>{const at=`data-a="editSet" data-j="${j}"${k==null?'':` data-k="${k}"`}`,of=k==null?`set ${j+1}`:`set ${j+1}, drop ${k+1}`;return`${nw?'':`<button class="v n" ${at} aria-label="Weight, ${of}">${x.w===null?'?':kg(x.w)}</button>`}<button class="v n" ${at} aria-label="${Word(e)}, ${of}">${x.r}</button>`},
+      left=t==='f'?0:t?'–':s.d&&s.rir!=null?rv(s.rir):s.aim??'–';
+      return`<div class="swipe" ${E.sets.length>1?`data-swipe="rmSet" data-j="${j}"`:''}><div class="under">Remove</div><div class="over set ${cls} ${s.d?'done':''} ${on?'now':''}"><button class="ty n ${t}" data-a="setKind" data-j="${j}" aria-label="Set ${j+1}, ${t?KIND[t][1]:'Normal'}. Change kind">${m}</button>${num(s)}${rir?`<button class="v n rir" data-a="setRir" data-j="${j}" aria-label="Reps in reserve, set ${j+1}">${left}</button>`:''}<button class="ok" data-a="check" data-j="${j}" aria-pressed="${s.d}" aria-label="Complete set ${j+1}">${svg('check')}</button></div></div>${on?`${(s.drops||[]).map((x,k)=>`<div class="set now ${cls}"><span></span>${num(x,k)}</div>`).join('')}${(x=>x?`<p class="hint">${x}</p>`:'')([t==='d'?'Lower the weight each time, no rest.':t==='f'?'Go to failure.':t&&!W?'Warm-up.':'',(p=>p?`Last time <span class="n">${nw?`${p.r}${unit(e)}`:`${kg(p.w)} × ${p.r}`}</span>`:'')(before(E,j))].filter(Boolean).join(' '))}`:''}`}).join('')}<button class="addrow" data-a="addSet">${svg('plus')}Add set</button></div>
     <label class="field">Notes<textarea id="enote" class="short" data-enote="${c.i}" placeholder="Seat height, grip, how it felt">${esc(E.note)}</textarea></label>${(p=>p?`<p class="m old"><b>Last note, ${date(p.t)}:</b> ${esc(p.note)}</p>`:'')(notesOf(E.ex)[0])}`;
     const nx=c.entries.findIndex((x,k)=>k!==c.i&&x.sets.some(s=>!s.d));
     if(done)h+=nx<0?`<button class="cta" style="margin-top:20px" data-a="finish">Finish workout</button>`:`<button class="cta" style="margin-top:20px" data-a="open" data-i="${nx}">Next: ${esc(ex(c.entries[nx].ex).name)}</button>`;
@@ -267,7 +281,7 @@ summary({id}){
   const R=records(S.sessions,s),sets=work(s).flatMap(e=>e.sets);
   const pr=s.day&&S.programs.find(x=>x.id===s.rid),pw=pr&&programState(pr,S.sessions).weeks.find(w=>w.days.some(d=>d.id===s.day)),wk=weekRing(pw?{week:pw}:null);
   return`<div class="fin-top"><div class="orb sm">${ring(wk.n,wk.goal,'close')}<span class="tick">${svg('check')}</span></div></div><h1 class="mid">${esc(s.name)} done</h1><p class="wkn mid">${wk.text}</p>${pw?.over?`<div class="goal"><b>Week ${pw.n} is done</b><p class="m">Tell Claude how it felt. It can adjust the weeks ahead with what you logged.</p></div>`:''}
-  <div class="stat n">${count(Math.max(1,Math.round((s.t1-s.t0)/6e4)),'minute')}${count(sets.length,'set')}${(t=>count(t,'rep'))(work(s).filter(e=>!ex(e.ex).u).flatMap(e=>e.sets).reduce((a,x)=>a+x.r,0))}</div>
+  <div class="stat n">${count(Math.max(1,Math.round((s.t1-s.t0)/6e4)),'minute')}${count(sets.length,'set')}${(t=>count(t,'rep'))(work(s).filter(e=>!ex(e.ex).u).flatMap(e=>e.sets).flatMap(parts).reduce((a,x)=>a+x.r,0))}</div>
   ${R.length?`<h3>New records</h3>${list(R.map(recRow).join(''),'recs')}`:S.sessions.length===1?`<div class="goal"><b>This is your starting point</b><p class="m">Records and charts compare against today from now on.</p></div>`:''}
   <label class="field">Notes<textarea id="note" data-note="${esc(id)}" placeholder="Energy, soreness, anything to remember">${esc(s.note)}</textarea></label>
   <button class="cta" style="margin-top:20px" data-a="back">Done</button>`;
@@ -366,7 +380,8 @@ levelExercises(){
 session({id}){
   const s=S.sessions.find(x=>x.id===id);if(!s)return V.progress();
   return head(esc(s.name))+`<p class="m" style="margin-top:6px">${date(s.t0)}, ${Math.max(1,Math.round((s.t1-s.t0)/6e4))} min. Tap a set to correct it.</p>
-  ${s.entries.map((en,i)=>{const e=ex(en.ex);return`<h3>${esc(e.name)}</h3><div class="card"><div class="row wrap">${en.sets.map((x,j)=>`<button class="pill n" data-a="editOld" data-id="${esc(id)}" data-i="${i}" data-j="${j}">${setText(x,e)}</button>`).join('')}</div><textarea class="short gap" id="on${i}" data-onote="${i}" data-id="${esc(id)}" aria-label="Notes for ${esc(e.name)}" placeholder="Notes for this exercise">${esc(en.note)}</textarea><button class="pill gap" data-a="warmOld" data-id="${esc(id)}" data-i="${i}" aria-pressed="${!!en.target.warm}">Warm-up</button></div>`}).join('')}
+  ${s.entries.map((en,i)=>{const e=ex(en.ex);return`<h3>${esc(e.name)}</h3>${list(en.sets.map((x,j)=>{const[t,m]=marks(en)[j],row=(y,k,m,right)=>`<button class="it past" data-a="editOld" data-id="${esc(id)}" data-i="${i}" data-j="${j}"${k==null?'':` data-k="${k}"`}><span class="ltr n ${t}">${m}</span><span class="sp n">${setText(y,e)}</span><span class="m">${right}</span></button>`;
+    return row(x,null,m,t?en.target.warm?'':KIND[t][1]:x.rir==null?'':`${rv(x.rir)} RIR${x.aim==null||rv(x.aim)===rv(x.rir)?'':`, planned ${x.aim}`}`)+(x.drops||[]).map((y,k)=>row(y,k,'','')).join('')}).join(''))}<div class="card gap"><textarea class="short" id="on${i}" data-onote="${i}" data-id="${esc(id)}" aria-label="Notes for ${esc(e.name)}" placeholder="Notes for this exercise">${esc(en.note)}</textarea><button class="pill gap" data-a="warmOld" data-id="${esc(id)}" data-i="${i}" aria-pressed="${isWarm(en)}">Warm-up</button></div>`}).join('')}
   <label class="field">Workout notes<textarea id="note" data-note="${esc(id)}">${esc(s.note)}</textarea></label><button class="pill warn gap" data-a="delSession" data-id="${esc(id)}">Delete session</button>`;
 },
 library(){
@@ -472,7 +487,7 @@ const near=new IntersectionObserver(E=>{if(E.some(x=>x.isIntersecting))A.more()}
 const watchMore=()=>{near.disconnect();const m=$('.more');if(m)near.observe(m)};
 
 function chart(id){
-  const e=ex(id),side=e.side?2:1,P=logs(S.sessions,id).slice(-10).map(h=>{const b=best(h.sets);return{id:h.s.id,t:h.s.t0,w:b.w,reps:b.r,weight:b.w,volume:h.sets.reduce((a,s)=>a+(loaded(e.eq)?s.w||0:1)*s.r*side,0)}});
+  const e=ex(id),side=e.side?2:1,P=logs(S.sessions,id).slice(-10).map(h=>{const b=best(h.sets);return{id:h.s.id,t:h.s.t0,w:b.w,reps:b.r,weight:b.w,volume:h.sets.reduce((a,s)=>a+parts(s).reduce((n,x)=>n+(loaded(e.eq)?x.w||0:1)*x.r,0)*side,0)}});
   const ms=!loaded(e.eq)?['reps','volume']:e.u?['reps','weight']:['reps','weight','volume'],m=ms.includes(ui.metric)?ui.metric:loaded(e.eq)&&e.eq!=='kb'?'weight':'reps';
   const max=Math.max(...P.map(p=>p[m]),1),col=p=>e.eq==='kb'?cvar(p.w):'--c:var(--ink);--o:var(--bg)';
   const short=v=>v>=1000?(v/1000).toFixed(1)+'k':kg(v);
@@ -557,16 +572,34 @@ let toastT,undoFn;
 function toast(t,undo){undoFn=undo;const el=$('#toast');el.innerHTML=`<span>${esc(t)}</span>${undo?'<button data-a="undo">Undo</button>':''}`;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),undo?6000:3000)}
 const stepper=(label,k,v,sm)=>`<b>${label}</b><div class="big ${sm?'sm':''}"><button data-a="bump" data-k="${k}" data-v="-1" aria-label="Less">−</button><input class="n" id="p-${k}" data-p="${k}" inputmode="decimal" value="${v===null?'':kg(v)}" placeholder="0" aria-label="${label}" autocomplete="off"><button data-a="bump" data-k="${k}" data-v="1" aria-label="More">+</button></div>`;
 function setSheet(set,e,n,onSave,onDel){
-  sheet(()=>`<h2>${esc(e.name)}</h2><p class="m" style="margin-bottom:18px">Set ${n}</p>${stepper(Word(e)+(e.side?' per side':''),'r',pend?pend.r:set.r)}
+  sheet(()=>`<h2>${esc(e.name)}</h2><p class="m" style="margin-bottom:18px">${n}</p>${stepper(Word(e)+(e.side?' per side':''),'r',pend?pend.r:set.r)}
   ${e.eq==='kb'?`<b>Kettlebell (kg)</b><div class="bells">${[...new Set([...S.bells,...(set.w?[set.w]:[])])].sort((a,b)=>a-b).map(b=>`<button class="bell n" style="${cvar(b)}" data-a="bell" data-k="${b}" aria-pressed="${b===(pend?pend.w:set.w)}" aria-label="${b} kilos">${b}</button>`).join('')}<button class="pill" data-a="moreBells">More sizes</button></div>`:loaded(e.eq)?stepper('Weight (kg)','w',pend?pend.w:set.w,1):''}
   <button class="cta" data-a="saveSet">Save set</button>${onDel?`<button class="cta alt" style="margin-top:10px" data-a="delSet">Remove set</button>`:''}`);
   pend={r:set.r,w:set.w,eq:e.eq,inc:inc(e),onSave,onDel};
 }
+// Kinds of sets, and reps in reserve for the normal ones. The same picker works during a workout and in a routine or program.
+const kindPicker=(e,p)=>`<div class="list">${[['','Normal','Stop with some reps in reserve'],['w','Warm-up','Does not count in your progress'],['f','To failure',e.u?'Hold until you cannot keep good form':'Go until you cannot do another clean rep'],...(loaded(e.eq)&&!e.u?[['d','Drop set','Lower the weight and keep going, no rest']]:[])].map(([t,n,m])=>`<button class="it past" data-a="kind" data-t="${t}" aria-pressed="${(p.t||'')===t}"><span class="ltr n ${t}">${t?KIND[t][0]:'1'}</span><span class="sp"><b>${n}</b><span class="m">${m}</span></span></button>`).join('')}</div>
+  ${p.t==='d'?`<h3>Times to lower the weight</h3>${nums('kindDrops',[1,2,3,4],p.drops||2)}`:p.t||e.u?'':`<h3>Reps in reserve (RIR)</h3><p class="m">How many more you could still do when you stop. Tap again to clear it.</p>${nums('kindRir',[0,1,2,3,4],p.rir)}`}`;
+const nums=(a,L,on,big)=>`<div class="nums">${L.map(v=>`<button class="n" data-a="${a}" data-v="${v}" aria-pressed="${on!=null&&(big?rv(on)===rv(v):on===v)}">${big?rv(v):v}</button>`).join('')}</div>`;
+// After the last normal set, one question: how many more reps were left. Skipping it saves nothing.
+const skipped=new WeakSet();
+const askAt=()=>{
+  const E=top()?.t==='live'&&S.cur?.entries[S.cur.i];if(!E||ex(E.ex).u||isWarm(E))return-1;
+  if(ui.ask?.E===E&&E.sets[ui.ask.j]?.d)return ui.ask.j;
+  const j=E.sets.findLastIndex(s=>!s.t);return j>=0&&E.sets[j].d&&E.sets[j].rir==null&&!skipped.has(E)?j:-1;
+};
+function askLeft(){
+  const el=$('#ask'),j=askAt(),on=j>=0;el.classList.toggle('on',on);el.inert=!on;document.body.classList.toggle('asking',on);if(!on)return;
+  const E=entry(),s=E.sets[j];
+  morph(el,`<div class="row"><div class="sp"><b>How many more could you do?</b><p class="m">Set ${marks(E)[j][1]}${s.aim==null?'':`. The plan was ${s.aim} RIR`}</p></div><button class="pill" data-a="leftSkip">${s.rir==null?'Skip':'Close'}</button></div>${nums('left',[0,1,2,3,4],s.rir,true)}<div class="ends"><span>None</span><span>Plenty</span></div>`);
+}
+// Keeps the set that was just done in sight, above the question.
+const clearAsk=j=>{const el=$('#ask');if(!el.classList.contains('on'))return;const r=document.querySelectorAll('.sets .ok')[j]?.getBoundingClientRect(),over=r?r.bottom+14-el.offsetTop:0;if(over>0)scrollBy({top:over,behavior:calm()?'auto':'smooth'})};
 const picker=(title,action,warm)=>{resetList();ui.warm=!!warm;pickA=action;sheet(()=>`<h2>${title}</h2><input id="pq" class="find" type="search" placeholder="Search exercises" aria-label="Search exercises" value="${esc(ui.q)}" autocomplete="off">${filters()}<div id="plist">${libList(action)}</div>`);watchMore()};
 let pickA='exercise';
 
 /* ---------- Workout ---------- */
-const makeEntry=t=>{const s=hint(t);return{ex:t.ex,target:target(t),kind:s.kind,from:s.from||0,buy:s.buy||null,note:'',sets:s.reps.map(r=>({w:s.w,r,d:false}))}};
+const makeEntry=t=>{const s=hint(t);return{ex:t.ex,target:target(t),kind:s.kind,from:s.from||0,buy:s.buy||null,note:'',sets:s.sets}};
 const defaultT=(id,warm)=>{
   const e=ex(id),n=3;
   if(warm)return{ex:id,sets:1,...(e.u==='m'?{min:5,max:5}:e.u?{min:30,max:30}:{min:10,max:10}),rest:0,note:'',warm:true};
@@ -615,6 +648,17 @@ const entry=()=>S.cur.entries[S.cur.i],dayAt=id=>{const[p,d]=id.split('/');retur
   routine=()=>top().t==='day'?dayAt(top().id):S.routines.find(r=>r.id===top().id),
   here=()=>{const[id,n]=top().id.split('/'),p=S.programs.find(x=>x.id===id);return{p,n:+n,w:p.weeks[n-1]}},
   dayId=p=>dayIds(p,S.sessions);
+const resheet=()=>{const b=$('#sheet .body');if(b&&sheetFn)b.innerHTML=sheetFn()};
+const redrop=(s,e)=>lighter(e.eq,s.w,S.bells,assisted(e)?-S.step:S.step,s.drops.length).forEach((w,i)=>s.drops[i].w=w);
+// Changes one set of the workout in progress. A set that becomes a warm-up, a drop set or working gets its weight and reps again, unless it is done.
+function changeKind(E,j,p){
+  const s=E.sets[j],e=ex(E.ex),was=warmSet(E,s)?'w':s.t==='d'?'d':'',now=p.t==='w'||p.t==='d'?p.t:'';
+  if(E.target.warm){delete E.target.warm;for(const x of E.sets)x.t='w'}
+  for(const k of['t','aim','rir'])delete s[k];if(p.t)s.t=p.t;else if(p.rir!=null)s.aim=p.rir;
+  if(p.t==='d'){const old=s.drops||[],n=p.drops||2;s.drops=Array.from({length:n},(_,i)=>old[i]||{w:s.w,r:s.r});if(old.length!==n)redrop(s,e)}else delete s.drops;
+  if(was!==now&&!s.d){const n=fillSets(e,{...tidy({...E.target,plan:E.sets.map(planOf)}),ex:E.ex},S.sessions,S.bells,S.step).sets[j];s.w=n.w??s.w;s.r=n.r;if(n.drops)s.drops=n.drops}
+  ui.ask=null;save();render();
+}
 const removable=(list,x,msg)=>{const i=list.indexOf(x);list.splice(i,1);save();toast(msg,()=>{list.splice(Math.min(i,list.length),0,x);save();render()})};
 const A={
   tab(d){if(tab===d.k&&!stack.length)return scrollTo({top:0,behavior:calm()?'auto':'smooth'});tab=d.k;resetList();render();scrollTo(0,0)},back,close(){closeSheet()},
@@ -653,30 +697,39 @@ const A={
   check(d){
     audio();const E=entry(),s=E.sets[d.j];
     if(!s.d&&s.w===null)return A.editSet(d,null,true);
-    s.d=!s.d;
+    s.d=!s.d;ui.ask=null;if(!s.d){delete s.rir;skipped.delete(E)}
     const more=S.cur.entries.some(e=>e.sets.some(x=>!x.d));
     S.cur.rest=s.d&&more&&E.target.rest?{end:Date.now()+E.target.rest*1000,len:E.target.rest}:null;save();render();
-    if(s.d){tapFeel();const el=document.querySelectorAll('.sets .ok')[d.j];if(el&&!calm())el.animate([{transform:'scale(.8)'},{transform:'scale(1.12)',offset:.45},{transform:'none'}],{duration:320,easing:EASE_OUT})}
+    if(s.d){clearAsk(+d.j);tapFeel();const el=document.querySelectorAll('.sets .ok')[d.j];if(el&&!calm())el.animate([{transform:'scale(.8)'},{transform:'scale(1.12)',offset:.45},{transform:'none'}],{duration:320,easing:EASE_OUT})}
   },
   editSet(d,_,then){
-    const E=entry(),j=+d.j,s=E.sets[j],e=ex(E.ex);
-    setSheet(s,e,j+1,v=>{const w0=s.w;s.r=v.r;s.w=v.w;E.sets.forEach((x,k)=>{if(k>j&&!x.d&&x.w===w0)x.w=v.w});save();render();if(then&&s.w!==null)A.check(d)},E.sets.length>1?()=>removable(E.sets,s,'Set removed'):null);
+    const E=entry(),j=+d.j,s=E.sets[j],e=ex(E.ex);if(d.k!=null)return A.editDrop(s,+d.k,e);
+    setSheet(s,e,setName(E,j),v=>{const w0=s.w,put=x=>{x.w=v.w;if(x.drops&&v.w!==w0)redrop(x,e)};s.r=v.r;put(s);E.sets.forEach((x,k)=>{if(k>j&&!x.d&&x.w===w0&&warmSet(E,x)===warmSet(E,s))put(x)});save();render();if(then&&s.w!==null)A.check(d)},E.sets.length>1?()=>removable(E.sets,s,'Set removed'):null);
   },
+  editDrop(s,k,e){const x=s.drops[k];setSheet(x,e,'Drop set, after lowering the weight',v=>{x.r=v.r;x.w=v.w;save();render()},s.drops.length>1?()=>removable(s.drops,x,'Part removed'):null)},
+  setKind(d){const E=entry(),j=+d.j,e=ex(E.ex);sheet(()=>{const s=entry().sets[j];return`<h2>${setName(entry(),j)}</h2><div class="gap"></div>${kindPicker(e,warmSet(E,s)?{t:'w'}:planOf(s))}<button class="cta" style="margin-top:22px" data-a="close">Done</button>`});pend={set:p=>changeKind(E,j,p),get:()=>warmSet(E,E.sets[j])?{t:'w'}:planOf(E.sets[j])}},
+  setRir(d){const E=entry(),s=E.sets[d.j];if(!s.d||s.t)return A.setKind(d);ui.ask={E,j:+d.j};render();clearAsk(+d.j)},
+  left(d){const E=entry(),j=askAt();if(j<0)return;E.sets[j].rir=+d.v;ui.ask=null;tapFeel();save();render()},
+  leftSkip(){if(!ui.ask)skipped.add(entry());ui.ask=null;render()},
+  kind(d){const p=pend.get();if((p.t||'')===d.t)return;pend.set(d.t?{t:d.t}:{});if(pend.draw)pend.draw();else resheet()},
+  kindRir(d){const p=pend.get();pend.set(p.rir===+d.v?{}:{rir:+d.v});pend.draw?pend.draw():resheet()},
+  kindDrops(d){pend.set({t:'d',drops:+d.v});pend.draw?pend.draw():resheet()},
+  pickSet(d){pend.k=+d.k;pend.draw()},moreSets(d){const L=pend.plan;if(+d.v>0){if(L.length<20)L.push({...L.at(-1)});pend.k=L.length-1}else if(L.length>1){L.splice(pend.k,1);pend.k=Math.min(pend.k,L.length-1)}pend.draw()},
   editOld(d){
-    const s=S.sessions.find(x=>x.id===d.id),E=s.entries[d.i],x=E.sets[d.j];
-    setSheet(x,ex(E.ex),+d.j+1,v=>{x.r=v.r;x.w=v.w;save();render()},E.sets.length>1?()=>removable(E.sets,x,'Set removed'):null);
+    const s=S.sessions.find(x=>x.id===d.id),E=s.entries[d.i],x=E.sets[d.j];if(d.k!=null)return A.editDrop(x,+d.k,ex(E.ex));
+    setSheet(x,ex(E.ex),setName(E,+d.j),v=>{x.r=v.r;x.w=v.w;save();render()},E.sets.length>1?()=>removable(E.sets,x,'Set removed'):null);
   },
-  bump(d){const k=d.k,by=k==='r'||k==='min'||k==='max'?pend.inc||1:k==='sets'||k==='rir'?1:k==='rest'?15:S.step;pend[k]=Math.max(k==='sets'||k==='min'||k==='max'?1:0,(pend[k]||0)+by*d.v);const n=$('#p-'+k);n.value=kg(pend[k]);if(!calm())n.animate([{transform:`translateY(${d.v>0?10:-10}px)`,opacity:.35},{transform:'none',opacity:1}],{duration:150,easing:EASE_OUT})},
+  bump(d){const k=d.k,by=k==='r'||k==='min'||k==='max'?pend.inc||1:k==='rest'?15:S.step;pend[k]=Math.max(k==='min'||k==='max'?1:0,(pend[k]||0)+by*d.v);const n=$('#p-'+k);n.value=kg(pend[k]);if(!calm())n.animate([{transform:`translateY(${d.v>0?10:-10}px)`,opacity:.35},{transform:'none',opacity:1}],{duration:150,easing:EASE_OUT})},
   bell(d){pend.w=+d.k;document.querySelectorAll('#sheet .bell').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===d.k))},
   moreBells(){closeSheet();A.bells()},
   saveSet(){const p=pend;if(loaded(p.eq)&&!['kb','other'].includes(p.eq)&&!(p.w>0))return toast('Enter the weight first.');closeSheet();p.onSave({r:Math.round(p.r),w:loaded(p.eq)?p.w||0:0})},
   delSet(){const f=pend.onDel;closeSheet();f();render()},
-  addSet(){const E=entry(),l=E.sets.at(-1);E.sets.push({w:l.w,r:l.r,d:false});save();render()},
+  addSet(){const E=entry(),{rir,...l}=structuredClone(E.sets.at(-1));E.sets.push({...l,d:false});save();render()},
   rest(d){if(+d.k&&S.cur.rest){S.cur.rest.end+=15000;S.cur.rest.len=(S.cur.rest.len||0)+15}else S.cur.rest=null;save();tick()},
   watch(){if(!navigator.onLine)return toast('Videos need an internet connection.');ui.vid=entry().ex;render();scrollTo(0,0)},
   unwatch(){ui.vid=null;keep()},cues(){ui.cues=!ui.cues;keep()},
   swap(){picker('Swap exercise','swapTo')},
-  swapTo(d){const E=entry(),same=ex(d.id).u===ex(E.ex).u&&ex(d.id).eq!=='stretch',n=makeEntry(same?{...E.target,kg:null,ex:d.id,sets:E.sets.length,note:''}:defaultT(d.id,E.target.warm));closeSheet();if(E.sets.some(s=>s.d)){S.cur.entries.splice(S.cur.i+1,0,n);E.sets=E.sets.filter(s=>s.d);S.cur.i++}else S.cur.entries[S.cur.i]=n;save();render();scrollTo(0,0)},
+  swapTo(d){const E=entry(),same=ex(d.id).u===ex(E.ex).u&&ex(d.id).eq!=='stretch',n=makeEntry(same?{...tidy({...E.target,sets:E.sets.length,plan:E.sets.map(s=>{const p=planOf(s);return p.t==='d'&&!loaded(ex(d.id).eq)?{t:'f'}:p})}),kg:null,ex:d.id,note:''}:defaultT(d.id,E.target.warm));closeSheet();if(E.sets.some(s=>s.d)){S.cur.entries.splice(S.cur.i+1,0,n);E.sets=E.sets.filter(s=>s.d);S.cur.i++}else S.cur.entries[S.cur.i]=n;save();render();scrollTo(0,0)},
   addLive(d){picker(d.warm?'Add warm-up':'Add exercise','addLiveTo',d.warm)},
   addLiveTo(d){const w=ui.warm||ex(d.id).warm;closeSheet();S.cur.i=place(S.cur.entries,makeEntry(defaultT(d.id,w)),w);save();render();scrollTo(0,0)},
   finish(){
@@ -693,19 +746,19 @@ const A={
   rot(){const r=routine();r.on=!r.on;save();render()},
   dupRoutine(){const r=structuredClone(routine());r.id=uid();r.name+=' copy';r.on=false;S.routines.push(r);save();top().id=r.id;render();scrollTo(0,0);toast('Routine duplicated')},
   delRoutine(){removable(S.routines,routine(),'Routine deleted');back()},
-  // Marking an exercise as a warm-up, or not, picks its sets again if none is done yet.
-  warmLive(){const E=entry(),{warm,...t}=E.target,n=makeEntry({ex:E.ex,...t,...(warm?{}:{warm:true})});Object.assign(E,{target:n.target,kind:n.kind,from:n.from,buy:n.buy},E.sets.some(s=>s.d)?{}:{sets:n.sets});save();keep()},
-  warmOld(d){const t=S.sessions.find(x=>x.id===d.id).entries[d.i].target;if(t.warm)delete t.warm;else t.warm=true;save();keep()},
-  itemWarm(d,el){pend.warm=!pend.warm;el.setAttribute('aria-checked',pend.warm)},dWarm(){draft.warm=!draft.warm;keep()},
+  warmOld(d){const E=S.sessions.find(x=>x.id===d.id).entries[d.i];if(isWarm(E)){delete E.target.warm;for(const s of E.sets)if(s.t==='w')delete s.t}else E.target.warm=true;save();keep()},
+  dWarm(){draft.warm=!draft.warm;keep()},
   addItem(d){picker(d.warm?'Add warm-up':'Add exercise','addItemTo',d.warm)},
   addItemTo(d){const r=routine(),w=ui.warm||ex(d.id).warm;place(r.items,defaultT(d.id,w),w);save();closeSheet();render();toast(`${ex(d.id).name} added${w?' as a warm-up':''}`)},
   delItem(d){const r=routine();removable(r.items,r.items[d.k],'Exercise removed');render()},
   item(d){
     const it=routine().items[d.k],e=ex(it.ex);
-    sheet(()=>`<h2>${esc(e.name)}</h2><div class="list" style="margin:14px 0 8px">${toggle('Warm-up','itemWarm',it.warm)}</div><p class="m" style="margin-bottom:20px">Warm-ups do not count in your progress.</p>${stepper('Sets','sets',it.sets,1)}${stepper(`Lowest ${word(e)}${e.side?' per side':''}`,'min',it.min,1)}${stepper(`Highest ${word(e)}${e.side?' per side':''}`,'max',it.max,1)}${stepper('Rest, in seconds','rest',it.rest,1)}${top().t==='day'?`${loaded(e.eq)?stepper('Weight in kg. Empty lets the app choose','kg',it.kg??null,1):''}${e.u?'':stepper('Reps left at the end. Empty for none','rir',it.rir??null,1)}`:''}<label class="field" style="margin:0 0 20px">Note<input id="inote" data-p="note" value="${esc(it.note)}" autocomplete="off"></label><button class="cta" data-a="saveItem">Save</button>`);
-    pend={sets:it.sets,min:it.min,max:it.max,rest:it.rest,kg:it.kg??null,rir:it.rir??null,note:it.note,warm:!!it.warm,inc:inc(e),it};
+    sheet(()=>`<h2>${esc(e.name)}</h2><h3 style="margin-top:18px">Sets</h3><div id="pset"></div><div style="height:26px"></div>${stepper(`Lowest ${word(e)}${e.side?' per side':''}`,'min',it.min,1)}${stepper(`Highest ${word(e)}${e.side?' per side':''}`,'max',it.max,1)}${stepper('Rest, in seconds','rest',it.rest,1)}${top().t==='day'&&loaded(e.eq)?stepper('Weight in kg. Empty lets the app choose','kg',it.kg??null,1):''}<label class="field" style="margin:0 0 20px">Note<input id="inote" data-p="note" value="${esc(it.note)}" autocomplete="off"></label><button class="cta" data-a="saveItem">Save</button>`);
+    pend={plan:specs(it).map(p=>({...p})),k:0,min:it.min,max:it.max,rest:it.rest,kg:it.kg??null,note:it.note,inc:inc(e),it,get:()=>pend.plan[pend.k],set:p=>pend.plan[pend.k]=p,draw(){
+      const M=marks({sets:pend.plan});$('#pset').innerHTML=`<div class="row wrap picks">${M.map(([t,m],k)=>`<button class="ty n ${t}" data-a="pickSet" data-k="${k}" aria-pressed="${k===pend.k}" aria-label="Set ${k+1}, ${t?KIND[t][1]:'Normal'}">${m}</button>`).join('')}<button class="ic" data-a="moreSets" data-v="1" aria-label="Add set">${svg('plus')}</button>${M.length>1?`<button class="ic" data-a="moreSets" data-v="-1" aria-label="Remove the chosen set">${svg('minus')}</button>`:''}</div><div class="gap"></div>${kindPicker(e,pend.get())}`;
+    }};pend.draw();
   },
-  saveItem(){const{it,sets,min,max,rest,note,kg:w,rir,warm}=pend;Object.assign(it,{sets:Math.min(20,Math.max(1,Math.round(sets)||1)),min:Math.max(1,Math.round(Math.min(min,max))||1),max:Math.max(1,Math.round(Math.max(min,max))||1),rest:Math.max(0,Math.round(rest)||0),note});for(const[k,v]of[['warm',warm||null],['kg',w||null],['rir',rir===null?null:Math.min(5,Math.round(rir))]])if(v===null)delete it[k];else it[k]=v;save();closeSheet();render()},
+  saveItem(){const{it,plan,min,max,rest,note,kg:w}=pend;for(const k of['warm','rir','plan','kg'])delete it[k];Object.assign(it,tidy({sets:plan.length,plan,...(w?{kg:w}:{}),min:Math.max(1,Math.round(Math.min(min,max))||1),max:Math.max(1,Math.round(Math.max(min,max))||1),rest:Math.max(0,Math.round(rest)||0),note}));save();closeSheet();render()},
   eq(d){filter('eq',d.k)},mus(d){filter('mus',d.k)},
   rest_(){ui.rest=true;const y=scrollY,p=$('#sheet .body'),t=p?.scrollTop;lists();if(p)p.scrollTop=t;else scrollTo(0,y)},
   more(){const el=$('#plist')||$('#list'),a=$('#plist')?pickA:'exercise',from=ui.n;ui.n+=PAGE;el.querySelector('.more')?.remove();el.insertAdjacentHTML('beforeend',rows(a,from));watchMore()},
@@ -782,7 +835,7 @@ document.addEventListener('input',e=>{
   if(t.id==='q'||t.id==='pq'){ui.q=t.value;ui.n=PAGE;lists()}
   else if(d.auth)ui.auth[d.auth]=t.value;
   else if(d.d)draft[d.d]=t.value;
-  else if(d.p&&pend)pend[d.p]=d.p==='note'?t.value:t.value.trim()===''?(['w','kg','rir'].includes(d.p)?null:0):Math.max(0,num(t.value.replace(',','.'),pend[d.p]));
+  else if(d.p&&pend)pend[d.p]=d.p==='note'?t.value:t.value.trim()===''?(['w','kg'].includes(d.p)?null:0):Math.max(0,num(t.value.replace(',','.'),pend[d.p]));
   else if(d.note){S.sessions.find(s=>s.id===d.note).note=t.value;save()}
   else if(d.enote){S.cur.entries[d.enote].note=t.value;save()}
   else if(d.onote){S.sessions.find(s=>s.id===d.id).entries[d.onote].note=t.value;save()}

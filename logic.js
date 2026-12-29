@@ -4,8 +4,23 @@ const dayStart=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
 const weekStart=t=>{const d=new Date(dayStart(t));d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()};
 const weekNo=(start,now)=>start?Math.floor(Math.round((dayStart(now)-dayStart(start))/DAY)/7)+1:1;
 // Warm-ups are logged but never count as progress, so they are left out unless asked for.
-const isWarm=e=>!!e.target?.warm,work=s=>s.entries.filter(e=>!isWarm(e));
-const logs=(sessions,ex,warm=false)=>sessions.flatMap(s=>s.entries.filter(e=>e.ex===ex&&isWarm(e)===warm&&e.sets.some(x=>x.d)).map(e=>({s,e,sets:e.sets.filter(x=>x.d)}))).sort((a,b)=>a.s.t0-b.s.t0);
+// A whole exercise can be a warm-up (target.warm), or only some of its sets (t 'w').
+const isWarm=e=>!!e.target?.warm||Array.isArray(e.sets)&&e.sets.length>0&&e.sets.every(x=>x.t==='w'),warmSet=(e,x)=>isWarm(e)||x.t==='w';
+const work=s=>s.entries.filter(e=>!isWarm(e)).map(e=>e.sets.some(x=>x.t==='w')?{...e,sets:e.sets.filter(x=>x.t!=='w')}:e);
+const logs=(sessions,ex,warm=false)=>sessions.flatMap(s=>s.entries.filter(e=>e.ex===ex).map(e=>({s,e,sets:e.sets.filter(x=>x.d&&warmSet(e,x)===warm)})).filter(h=>h.sets.length)).sort((a,b)=>a.s.t0-b.s.t0);
+
+// Kinds of sets. t: 'w' warm-up, 'f' to failure, 'd' drop set, none for a normal one. In a plan, rir is the reps to leave in reserve.
+// In a logged set, aim is what the plan asked for and rir what the person had left, where 4 means 4 or more. drops are the lighter parts of a drop set.
+const parts=x=>[x,...(x.drops||[])];
+// target.plan has one item per set, and exists only when the sets are not all alike.
+const specs=t=>t.plan&&!t.warm?t.plan:Array.from({length:t.sets},()=>t.warm?{t:'w'}:t.rir!=null?{rir:t.rir}:{});
+const straight=t=>specs(t).filter(p=>p.t!=='w'&&p.t!=='d').length;
+function tidy({plan,...t}){
+  if(!plan?.length||t.warm)return t;
+  const{rir,...r}=t,a=plan[0];r.sets=plan.length;
+  if(plan.every(p=>p.t==='w'))return{...r,warm:true};
+  return plan.every(p=>!p.t&&p.rir===a.rir)?{...r,...(a.rir!=null?{rir:a.rir}:{})}:{...r,plan};
+}
 
 // Older routines could hold swings that showed as deadlifts until a setting was turned on. Now they say what they are.
 const settle=(i,swings)=>{if(!i.hinge)return i;const{hinge:_,...r}=i;return swings?r:{ex:'kb-deadlift',sets:3,min:10,max:10,rest:120,note:''}};
@@ -20,9 +35,10 @@ function suggest(eq,t,last,bells,step,inc=1){
   // A program can fix the weight, or ask for an easier week that repeats the last one.
   if(t.kg!=null&&loaded(eq)){const L=last?.sets||[],same=L.length&&Math.max(...L.map(s=>s.w||0))===t.kg;return{w:t.kg,reps:fill(i=>same?fit((L[i]??L.at(-1)).r+(t.easy?0:inc)):t.min),kind:'plan'}}
   if(t.easy&&last)return{w:Math.max(...last.sets.map(s=>s.w||0)),reps:fill(i=>fit((last.sets[i]??last.sets.at(-1)).r)),kind:'easy'};
+  if(last){const n=last.sets.filter(s=>s.t!=='d');if(n.length)last={...last,sets:n}} // Drop sets start lighter, so they do not set the level.
   if(!last)return{w:eq==='kb'?bells[0]??12:loaded(eq)?null:0,reps:fill(()=>t.min),kind:'first'};
   const S=last.sets,w=Math.max(...S.map(s=>s.w||0));
-  const top=S.length>=Math.min(t.sets,last.e.target.sets)&&S.every(s=>(s.w||0)===w&&s.r>=t.max);
+  const top=S.length>=Math.min(t.sets,straight(last.e.target)||1)&&S.every(s=>(s.w||0)===w&&s.r>=t.max);
   if(top){
     if(loaded(eq)&&eq!=='kb'&&w>0)return{w:w+step,reps:fill(()=>t.min),kind:'up',from:w};
     const next=eq==='kb'&&bells.find(b=>b>w);
@@ -30,6 +46,25 @@ function suggest(eq,t,last,bells,step,inc=1){
     return{w,reps:fill(()=>t.max),kind:'maxed',buy:eq==='kb'?BELLS.find(b=>b>w):null};
   }
   return{w,reps:fill(i=>Math.max(t.min,Math.min(t.max,(S[i]??S[S.length-1]).r+inc))),kind:'reps'};
+}
+// The next lighter weights for a drop set, about a fifth less each time. On assisted machines, step is negative and lighter means more help.
+function lighter(eq,w,bells,step,n){
+  const out=[],k=Math.abs(step)||2.5;
+  for(let i=0,x=w;i<n;i++){if(x!=null){if(eq==='kb')x=bells.findLast(b=>b<x)??x;else if(step<0)x=Math.max(x+k,Math.round(x*1.2/k)*k);else{const y=Math.min(x-k,Math.round(x*.8/k)*k);if(y>0)x=y}x=+x.toFixed(2)}out.push(x)}
+  return out;
+}
+// The sets of one exercise for today, each with its kind, weight and reps. e is the exercise and t its target.
+function fillSets(e,t,sessions,bells,step){
+  const st=assisted(e)?-step:step,k=Math.abs(step)||2.5,P=specs(t),last=basis(sessions,t.ex,!!t.warm),s=suggest(e.eq,t.warm?t:{...t,sets:straight(t)||1},last,bells,st,e.u==='s'?5:1);
+  if(s.w<0)s.w=0;
+  const W=t.plan?basis(sessions,t.ex,true)?.sets||[]:[],D=last?.sets.filter(x=>x.t==='d')||[],n={w:0,d:0,s:0};
+  const easyW=s.w==null||!loaded(e.eq)?s.w:e.eq==='kb'?bells.findLast(b=>b<=s.w*.6)??bells[0]??s.w:st<0?s.w:Math.max(k,Math.round(s.w/2/k)*k);
+  return{...s,sets:P.map(p=>{
+    if(t.warm)return{w:s.w,r:s.reps[n.s++],d:false};
+    if(p.t==='w'){const b=W[n.w++]||W.at(-1);return{w:b?b.w:easyW,r:b?b.r:t.max,d:false,t:'w'}}
+    if(p.t==='d'){const b=D[n.d++];return{w:s.w,r:b?.r??t.min,d:false,t:'d',drops:lighter(e.eq,s.w,bells,st,p.drops||2).map((w,i)=>({w,r:b?.drops?.[i]?.r??t.min}))}}
+    return{w:s.w,r:s.reps[n.s++],d:false,...(p.t?{t:p.t}:p.rir!=null&&!e.u?{aim:p.rir}:{})};
+  })};
 }
 const best=sets=>{const w=Math.max(...sets.map(s=>s.w||0));return{w,r:Math.max(...sets.filter(s=>(s.w||0)===w).map(s=>s.r))}};
 
@@ -73,7 +108,7 @@ const assisted=e=>e.eq==='mach'&&/^assisted/i.test(e.name);
 // Total kg counts both sides. It leaves out warm-ups, timed work, assistance and exercises without a weight.
 function sessionStats(s,ex){
   let kg=0,sets=0;
-  for(const e of work(s)){const x=ex(e.ex),D=e.sets.filter(d=>d.d);sets+=D.length;if(x&&loaded(x.eq)&&!x.u&&!assisted(x))for(const d of D)kg+=(d.w||0)*d.r*(x.side?2:1)}
+  for(const e of work(s)){const x=ex(e.ex),D=e.sets.filter(d=>d.d);sets+=D.length;if(x&&loaded(x.eq)&&!x.u&&!assisted(x))for(const d of D.flatMap(parts))kg+=(d.w||0)*d.r*(x.side?2:1)}
   return{kg,sets,min:Math.max(1,Math.round((s.t1-s.t0)/6e4))};
 }
 const dayAtOf=(p,id)=>{const i=p?p.weeks.findIndex(w=>w.days.some(d=>d.id===id)):-1;return i<0?null:{week:i+1,day:p.weeks[i].days.findIndex(d=>d.id===id)+1,easy:!!p.weeks[i].easy}};
@@ -102,4 +137,4 @@ function trainedWeeks(sessions,now,n,local=t=>t){
     out.push({start:d.getTime(),days:Array.from({length:7},(_,i)=>{const x=new Date(d);x.setDate(x.getDate()+i);return D.has(x.getTime())})})}
   return out;
 }
-if(typeof module!=='undefined')module.exports={isWarm,work,place,dayIds,basis,currentProgram,programState,dayPlan,loaded,settle,suggest,records,nextRoutine,weekNo,weekStart,logs,best,assisted,sessionStats,dayAtOf,comparable,change,changes,trainedWeeks};
+if(typeof module!=='undefined')module.exports={warmSet,parts,specs,tidy,lighter,fillSets,isWarm,work,place,dayIds,basis,currentProgram,programState,dayPlan,loaded,settle,suggest,records,nextRoutine,weekNo,weekStart,logs,best,assisted,sessionStats,dayAtOf,comparable,change,changes,trainedWeeks};

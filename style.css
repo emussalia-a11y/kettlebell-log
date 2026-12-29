@@ -133,14 +133,24 @@ h3.first{margin-top:20px}.dimmed{opacity:.55}a.pill{text-decoration:none}
 .watch b{display:block;font-weight:600}.watch .th{width:116px;height:68px;position:relative;background-color:#111}
 .watch i{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:#ffffffe6;display:grid;place-items:center}.watch i svg{width:13px;fill:#111;margin-left:2px}
 .sets{margin-top:20px;padding-top:12px}
-.set{display:grid;grid-template-columns:18px minmax(0,1fr) 74px 74px 50px;gap:8px;align-items:center;padding:5px 12px 5px 16px}
-.set.nw{grid-template-columns:18px minmax(0,1fr) 92px 50px}.set>b{font-family:var(--num);font-weight:650;color:var(--mute)}
-.set .m{white-space:nowrap}
+.set{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 48px 50px;gap:6px;align-items:center;padding:3px 10px 3px 6px}
+.set.nw{grid-template-columns:44px minmax(0,1fr) 48px 50px}.set.nr{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 50px}.set.nw.nr{grid-template-columns:44px minmax(0,1fr) 50px}
+.ty{width:44px;height:50px;font-weight:700;font-size:18px;color:var(--mute);transition:transform .16s var(--out)}.ty:active,.nums button:active{transform:scale(.94)}
+.ltr{width:24px;flex:none;text-align:center;font-weight:700;font-size:18px;color:var(--mute)}
+.ty.w,.ltr.w{color:light-dark(#8f4a00,#ffb866)}.ty.f,.ltr.f{color:light-dark(#b3231b,#ff8a82)}.ty.d,.ltr.d{color:light-dark(#1a4fc4,#8fb2ff)}
+.picks{gap:6px}.picks .ty{border-radius:15px;background:var(--fill)}.picks .ty[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--ink)}
+.hint{margin:0 16px 8px 56px;font-size:14px;line-height:1.35;color:var(--mute)}
+.it.past{min-height:54px}.it.past[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 13%,transparent)}
+.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}.nums button{height:50px;border-radius:15px;background:var(--fill);font-weight:650;font-size:20px;transition:transform .16s var(--out),background-color .18s,color .18s}.nums [aria-pressed=true]{background:var(--acc);color:var(--on)}
+.ends{display:flex;justify-content:space-between;margin-top:6px;font-size:13px;color:var(--mute)}
+#ask{position:fixed;left:0;right:0;bottom:var(--dock);margin:auto;width:min(calc(100% - 32px),528px);z-index:5;padding:16px;border-radius:32px;transform:translateY(24px);opacity:0;visibility:hidden;transition:transform .26s var(--out),opacity .2s,visibility .2s}
+#ask.on{transform:none;opacity:1;visibility:visible}.busy #ask{bottom:calc(var(--dock) + 90px)}#ask .row{align-items:flex-start}#ask b{font-weight:650}
+.asking .page{padding-bottom:calc(var(--dock) + 260px)}.busy.asking .page{padding-bottom:calc(var(--dock) + 350px)}
 .v{height:50px;border-radius:15px;background:var(--fill);font-weight:650;font-size:20px;font-family:var(--num);transition:transform .16s var(--out),background-color .25s}
-.ok{width:50px;height:50px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--mute);transition:transform .16s var(--out),background-color .2s,color .2s}
-.ok svg{stroke-width:3}.done .ok{background:var(--acc);color:var(--on)}.done .v{background:transparent}
+.ok{width:46px;height:46px;justify-self:center;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--mute);transition:transform .16s var(--out),background-color .2s,color .2s}
+.ok svg{stroke-width:3}.done .ok{background:var(--acc);color:var(--on)}.sets .v{background:transparent}.sets .now .v{background:var(--fill)}.sets .rir{font-size:18px;color:var(--mute)}.sets .now .rir{color:var(--ink)}
 .done .ok path{stroke-dasharray:22;animation:tick .28s .06s var(--out) both}@keyframes tick{from{stroke-dashoffset:22}}
-.hd{color:var(--mute);font-size:13px;font-weight:600;padding-block:0 2px}.hd span{text-align:center}.hd span:nth-child(2){text-align:left}
+.hd{color:var(--mute);font-size:13px;font-weight:600;padding-block:0 2px}.hd span{text-align:center}
 .addrow{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:52px;margin-top:4px;font-weight:600;font-size:16px;color:var(--mute)}.addrow svg{width:18px;height:18px;stroke-width:2.6}.addrow:active{background:var(--fill)}
 .old{margin-top:10px;overflow-wrap:anywhere}.note{padding:10px 0;border-bottom:.5px solid var(--line)}.note p{overflow-wrap:anywhere;white-space:pre-wrap}
 

@@ -30,10 +30,10 @@ async function enter(sb,p){
   if(!p.session)return sb.auth.verifyOtp(p);
   const r=await sb.auth.setSession(p.session);return r.error?r:sb.auth.refreshSession();
 }
-const emptyShadow=owner=>({v:4,owner,cursor:0,items:{}});
-// Older versions skipped programs (before 2) and dropped the warm-up mark (before 3) or the exact muscles of an exercise (before 4), so the first sync after the update reads everything again.
+const emptyShadow=owner=>({v:5,owner,cursor:0,items:{}});
+// Older versions skipped programs (before 2) and dropped the warm-up mark (before 3) or the exact muscles of an exercise (before 4) or the kind of each set (before 5), so the first sync after the update reads everything again.
 // again: take the same revision once more, unless this phone changed the row.
-const upgrade=sh=>{if(sh&&sh.v!==4){const old=!(sh.v>=2);sh.v=4;sh.cursor=0;for(const k of Object.keys(sh.items))if(old&&k.startsWith('program/'))delete sh.items[k];else if(/^(routine|program|session|custom)\//.test(k))sh.items[k].again=true}return sh};
+const upgrade=sh=>{if(sh&&sh.v!==5){const old=!(sh.v>=2);sh.v=5;sh.cursor=0;for(const k of Object.keys(sh.items))if(old&&k.startsWith('program/'))delete sh.items[k];else if(/^(routine|program|session|custom)\//.test(k))sh.items[k].again=true}return sh};
 // What this phone changed since the last sync.
 function pending(S,sh){
   const D=docs(S),out=[];
