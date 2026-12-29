@@ -12,7 +12,7 @@ const entryOf=e=>({ex:exId(e.ex),target:target(e.target),kind:String(e.kind??'')
 const sessionOf=s=>({id:String(s.id),rid:String(s.rid),name:String(s.name),t0:num(s.t0),t1:num(s.t1),note:String(s.note??''),...(s.day?{day:String(s.day)}:{}),entries:(s.entries||[]).map(entryOf)});
 const routineOf=(r,swings=false)=>({id:String(r.id),name:String(r.name),on:!!r.on,items:(r.items||[]).map(i=>{i=settle(i,swings);return{ex:exId(i.ex),...target(i)}})});
 const programOf=p=>({id:String(p.id),name:String(p.name),about:String(p.about??''),on:!!p.on,at:num(p.at),skip:(p.skip||[]).map(String),weeks:(p.weeks||[]).map(w=>({focus:String(w.focus??''),easy:!!w.easy,days:(w.days||[]).map(d=>({id:String(d.id),name:String(d.name),items:(d.items||[]).map(i=>({ex:exId(i.ex),...target(i)}))}))}))});
-const customOf=(k,e)=>({id:k,name:String(e.name),eq:EQ[e.eq]?e.eq:'body',u:['s','m'].includes(e.u)?e.u:'',muscles:(e.muscles||[]).filter(m=>MUSCLES.includes(m)),side:!!e.side,video:/^[\w-]{11}$/.test(e.video)?e.video:'',channel:String(e.channel??''),cues:(e.cues||[]).map(String),...(e.warm?{warm:true}:{})});
+const customOf=(k,e)=>({id:k,name:String(e.name),eq:EQ[e.eq]?e.eq:'body',u:['s','m'].includes(e.u)?e.u:'',muscles:(e.muscles||[]).filter(m=>MUSCLES.includes(m)),side:!!e.side,video:/^[\w-]{11}$/.test(e.video)?e.video:'',channel:String(e.channel??''),cues:(e.cues||[]).map(String),...(e.warm?{warm:true}:{}),...(f=>f.length?{fine:f}:{})((e.fine||[]).filter(m=>GROUP[m]))});
 const bellsOf=b=>{const L=[...new Set((Array.isArray(b)?b:[12]).map(Number).filter(b=>b>0))].sort((a,b)=>a-b);return L.length?L:[12]};
 function clean(o){ // Accepts saved data or an imported file and returns a safe state.
   if(!o||typeof o!=='object'||!Array.isArray(o.sessions)||!Array.isArray(o.routines))throw Error('bad file');
@@ -234,7 +234,7 @@ live(){
     if(done)h+=nx<0?`<button class="cta" style="margin-top:20px" data-a="finish">Finish workout</button>`:`<button class="cta" style="margin-top:20px" data-a="open" data-i="${nx}">Next: ${esc(ex(c.entries[nx].ex).name)}</button>`;
     h+='</div>';
   }
-  h+=(c.entries.length>1?'<h3>All exercises</h3>':'')+`${list(c.entries.map((x,k)=>{const e=ex(x.ex),d=x.sets.filter(s=>s.d).length;return k===c.i?'':`<button class="it" data-a="open" data-i="${k}">${dot(e,x.sets[0]?.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${tag(x.target.warm)}${d?`${d} of ${plural(x.sets.length,'set')} done`:dose(x.target,e)}</span></span>${d===x.sets.length?`<span class="fin" role="img" aria-label="Done">${svg('check')}</span>`:svg('go')}</button>`}).join(''))}
+  h+=(c.entries.length>1?'<h3>All exercises</h3>':'')+`${list(c.entries.map((x,k)=>{const e=ex(x.ex),d=x.sets.filter(s=>s.d).length;const now=k===c.i;return c.entries.length<2?'':`<button class="it ${now?'cur':''}" data-a="open" data-i="${k}" ${now?'aria-current="true"':''}>${dot(e,x.sets[0]?.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${tag(x.target.warm)}${d?`${d} of ${plural(x.sets.length,'set')} done`:dose(x.target,e)}</span></span>${d===x.sets.length?`<span class="fin" role="img" aria-label="Done">${svg('check')}</span>`:now?'<span class="nowtag">Now</span>':svg('go')}</button>`}).join(''))}
   <div class="row gap wrap"><button class="pill" data-a="addLive">Add exercise</button><button class="pill" data-a="addLive" data-warm="1">Add warm-up</button><button class="pill warn" data-a="discard">Discard workout</button></div>`;
   return h;
 },
@@ -344,7 +344,7 @@ editEx(){
   link(){return head('Almost there')+`<p class="m" style="margin-top:6px">Tap Copy sign-in. Then open the app from your Home Screen, go to Settings, Sign in, and paste it there. Do not send it to anyone, because it opens your account.</p><button class="cta" style="margin-top:20px" data-a="copyLink">Copy sign-in</button><button class="cta alt" style="margin-top:10px" data-a="useHere">Sign in here, in this browser</button>`},
   assistant(){
     const M=Object.entries(S.memories).sort((a,b)=>b[1].at-a[1].at);
-    return head('Claude')+`<p class="m" style="margin-top:6px">Claude can see your program, routines, progress and notes, and create or change programs and routines. It cannot touch your workout history.</p>
+    return head('Claude')+`<p class="m" style="margin-top:6px">Claude can see your program, routines, progress and notes, create or change programs and routines, and add exercises that are missing from the library. It cannot touch your workout history.</p>
     <h3>Connect it</h3><ol><li>On a computer, open claude.ai, then Customize, Connectors.</li><li>Tap Add custom connector and paste this address.</li><li>Tap Connect, sign in with the same email and allow access.</li></ol><p class="addr">${esc(CLOUD.url)}/functions/v1/mcp</p><button class="pill gap" data-a="copyUrl">Copy address</button>
     <h3>Changes from your assistant</h3>${ui.changes?list(ui.changes.map(c=>`<div class="it"><span class="sp"><b>${esc(c.summary)}</b><span class="m">${date(Date.parse(c.at))}${c.client?`, ${esc(c.client)}`:''}${c.undone?', undone':''}</span></span>${c.undone?'':`<button class="pill" data-a="undoChange" data-id="${c.id}">Undo</button>`}</div>`).join(''))||'<p class="m">Nothing yet.</p>':`<p class="m">${navigator.onLine?'Loading':'Connect to the internet to see them.'}</p>`}
     <h3>What it remembers about you</h3>${list(M.map(([id,m])=>`<div class="it"><span class="sp"><b>${esc(m.text)}</b><span class="m">${date(m.at)}</span></span><button class="ic" data-a="forget" data-id="${esc(id)}" aria-label="Forget this">${svg('minus')}</button></div>`).join(''))||'<p class="m">Nothing yet. Tell Claude about your goals, injuries or schedule.</p>'}`;
@@ -662,7 +662,7 @@ const A={
     if(!d.name.trim())return toast('Give the exercise a name.');
     if(!d.muscles.length)return toast('Pick at least one body part.');
     if(url&&!video)return toast('That does not look like a YouTube link.');
-    S.custom[d.id]={id:d.id,name:d.name.trim(),eq:d.eq,u:d.u||'',muscles:d.muscles,side:d.side,video,channel:video&&video===d.video?d.channel:'',cues:d.cues.split('\n').map(s=>s.trim()).filter(Boolean),...(d.warm?{warm:true}:{})};save();back();toast('Exercise saved');
+    S.custom[d.id]={id:d.id,name:d.name.trim(),eq:d.eq,u:d.u||'',muscles:d.muscles,side:d.side,video,channel:video&&video===d.video?d.channel:'',cues:d.cues.split('\n').map(s=>s.trim()).filter(Boolean),...(d.warm?{warm:true}:{}),...(S.custom[d.id]?.fine&&String(groups(d.fine).sort())===String([...d.muscles].sort())?{fine:d.fine}:{})};save();back();toast('Exercise saved');
   },
   delEx(){const id=draft.id;if(S.routines.some(r=>r.items.some(i=>i.ex===id)))return toast('Remove it from your routines first.');S.hidden.push(id);save();stack.splice(-2,1);scrolls.splice(-1,1);back();toast('Exercise removed. Its history stays.',()=>{S.hidden=S.hidden.filter(x=>x!==id);save();render()})},
   signin(){ui.auth={email:ui.auth?.email||''};go({t:'signin'})},assistant(){ui.changes=null;go({t:'assistant'});loadChanges();sync()},syncNow(){sync()},
@@ -699,7 +699,7 @@ const A={
   forget(d){const m=S.memories[d.id];delete S.memories[d.id];save();keep();toast('Forgotten',()=>{S.memories[d.id]=m;save();keep()})},
   async undoChange(d){
     const{data,error}=await sb.rpc('undo_change',{p_id:+d.id});
-    toast(error?'It could not be undone. Try again.':{ok:'Undone.',changed:'It was edited after this change, so it cannot be undone.',gone:'It was already undone.'}[data]);
+    toast(error?'It could not be undone. Try again.':{ok:'Undone.',changed:'It was edited after this change, so it cannot be undone.',used:'This exercise is already in a routine, program or workout, so it was kept.',gone:'It was already undone.'}[data]);
     if(!error){await sync();loadChanges()}
   },
   bells(){sheet(()=>`<h2>Kettlebells you own</h2><p class="m">In kg. The app and Claude only use these.</p><div class="bells own">${[...new Set([...BELLS,...S.bells])].sort((a,b)=>a-b).map(b=>`<button class="bell n" style="${cvar(b)}" data-a="own" data-k="${b}" aria-pressed="${S.bells.includes(b)}" aria-label="${b} kilos">${b}</button>`).join('')}</div><button class="cta" data-a="close">Done</button>`)},

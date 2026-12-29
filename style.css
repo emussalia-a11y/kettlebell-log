@@ -144,6 +144,8 @@ h3.first{margin-top:20px}.dimmed{opacity:.55}a.pill{text-decoration:none}
 .addrow{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:52px;margin-top:4px;font-weight:600;font-size:16px;color:var(--mute)}.addrow svg{width:18px;height:18px;stroke-width:2.6}.addrow:active{background:var(--fill)}
 .old{margin-top:10px;overflow-wrap:anywhere}.note{padding:10px 0;border-bottom:.5px solid var(--line)}.note p{overflow-wrap:anywhere;white-space:pre-wrap}
 
+.it.cur{background:color-mix(in srgb,var(--acc) 13%,transparent)}.nowtag{flex:none;padding:3px 10px;border-radius:99px;background:var(--acc);color:var(--on);font-size:13px;font-weight:650}
+
 /* Finished */
 .fin-top{padding-top:calc(var(--st) + 40px)}.orb.sm{width:150px;margin:0 auto 24px}
 .tick{position:absolute;inset:26%;border-radius:50%;background:var(--acc);color:var(--on);display:grid;place-items:center;animation:pop .5s .5s var(--out) both}.tick svg{width:44px;height:44px;stroke-width:3;stroke-dasharray:22;animation:tick .4s .7s var(--out) both}
