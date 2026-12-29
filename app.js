@@ -269,7 +269,7 @@ editEx(){
 settings(){
   const step=(n,k,v,a,b)=>`<div class="step"><span class="sp">${n}</span><button class="ic" data-a="setN" data-k="${k}" data-v="${a}" aria-label="Less">${svg('minus')}</button><b class="n">${v}</b><button class="ic" data-a="setN" data-k="${k}" data-v="${b}" aria-label="More"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>`;
   const steps=[1,2,2.5,5,10],si=Math.max(0,steps.indexOf(S.step));
-  return head('Settings')+accountCard()+`<h3>Bells you own (kg)</h3><p class="m">The app only suggests bells you have. Add the 16 when you buy it.</p><div class="bells own">${[...new Set([...BELLS,...S.bells])].sort((a,b)=>a-b).map(b=>`<button class="bell n" style="${cvar(b)}" data-a="own" data-k="${b}" aria-pressed="${S.bells.includes(b)}" aria-label="${b} kilos">${b}</button>`).join('')}</div>
+  return head('Settings',`<span class="m">Version ${RELEASE}</span>`)+accountCard()+`<h3>Bells you own (kg)</h3><p class="m">The app only suggests bells you have. Add the 16 when you buy it.</p><div class="bells own">${[...new Set([...BELLS,...S.bells])].sort((a,b)=>a-b).map(b=>`<button class="bell n" style="${cvar(b)}" data-a="own" data-k="${b}" aria-pressed="${S.bells.includes(b)}" aria-label="${b} kilos">${b}</button>`).join('')}</div>
   <h3>Training</h3>${step('Sessions per week','goal',S.goal,Math.max(1,S.goal-1),Math.min(7,S.goal+1))}${step('Weight jump, all but bells','step',`${S.step} kg`,steps[Math.max(0,si-1)],steps[Math.min(steps.length-1,si+1)])}
   <div class="step"><span class="sp">Two easier weeks</span><button class="pill" data-a="adaptT" aria-pressed="${adapt()}">${adapt()?'On':'Off'}</button></div>
   <div class="step"><span class="sp">Swings instead of deadlifts</span><button class="pill" data-a="hingeT" aria-pressed="${S.hinge}">${S.hinge?'On':'Off'}</button></div>
@@ -633,7 +633,7 @@ document.addEventListener('pointerdown',e=>{
 addEventListener('storage',e=>{if(e.key===KEY){try{S=load();closeSheet();render()}catch{}}});
 if('serviceWorker'in navigator&&location.protocol!=='file:'){
   // Load a new release at once, unless the person is in the middle of something.
-  if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!stack.length&&!sheetFn)location.reload()});
+  if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!sheetFn&&!$('#email')?.value&&!ui.auth?.sent&&stack.every(v=>v.t==='settings'||v.t==='signin'))location.reload()});
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 render();resume();
