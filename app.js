@@ -125,13 +125,11 @@ const extra=(t,e)=>[t.rir!=null&&!e.u?t.rir?`Stop with ${plural(t.rir,'rep')} le
 const program=()=>currentProgram(S.programs);
 const lastOf=(id,warm)=>logs(S.sessions,id,!!warm).at(-1);
 const notesOf=id=>sorted().flatMap(s=>s.entries.filter(e=>e.ex===id&&e.note?.trim()).map(e=>({t:s.t0,note:e.note.trim()})));
-// On assisted machines the weight helps you, so progress means less of it.
-const assisted=e=>e.eq==='mach'&&/^assisted/i.test(e.name);
 const hint=t=>{const e=ex(t.ex),s=suggest(e.eq,t,basis(S.sessions,t.ex,!!t.warm),S.bells,assisted(e)?-S.step:S.step,inc(e));if(s.w<0)s.w=0;return s};
 
 /* ---------- Navigation ---------- */
 const PAGE=40;
-let tab='today',stack=[],scrolls=[],ui={q:'',eq:'all',mus:'all',n:PAGE,metric:null,pick:null,all:false},draft=null;
+let tab='today',stack=[],scrolls=[],ui={q:'',eq:'all',mus:'all',n:PAGE,metric:null,level:'kg',all:false},draft=null;
 const top=()=>stack.at(-1);
 function go(v){turn(v.t==='live'?'up':'push',()=>{scrolls.push(scrollY);stack.push(v);window.history.pushState({n:stack.length},'');render();scrollTo(0,0)})}
 const back=()=>window.history.back();
@@ -187,6 +185,32 @@ const planRow=t=>{const e=ex(t.ex),s=hint(t),x=extra(t,e);return`<button class="
 const itemList=r=>`<h3>Exercises</h3><div id="items" class="list">${r.items.map((i,k)=>{const e=ex(i.ex);return`<div class="swipe" data-row data-k="${k}" data-swipe="delItem"><div class="under">Remove</div><div class="it over"><button class="grab" aria-label="Move ${esc(e.name)}. Use the arrow keys.">${svg('grab')}</button>${dot(e)}<button class="hit" data-a="item" data-k="${k}"><b>${esc(e.name)}</b><span class="m">${tag(i.warm)}${dose(i,e)}${i.rest?`, ${i.rest} s rest`:''}</span></button><button class="ic" data-a="delItem" data-k="${k}" aria-label="Remove ${esc(e.name)}">${svg('minus')}</button></div></div>`}).join('')}</div>`;
 const meter=st=>`<span class="meter" aria-hidden="true">${st.weeks.map(w=>`<i><b style="transform:scaleX(${w.days.length?w.done/w.days.length:0})"></b></i>`).join('')}</span>`;
 const progRow=(p,st)=>`<button class="it" data-a="program" data-id="${esc(p.id)}"><span class="sp"><b>${esc(p.name)}</b><span class="m">${st.over?`Finished, ${plural(st.trained,'workout')}`:`${st.done} of ${plural(st.total,'day')} done${st.week?.focus?`. This week: ${esc(st.week.focus)}`:''}`}</span>${meter(st)}</span>${svg('go')}</button>`;
+
+/* ---------- Progress by levels ---------- */
+const BLUE='--c:var(--acc);--o:var(--on)',WD=['M','T','W','T','F','S','S'].map(d=>`<span class="m">${d}</span>`).join('');
+const big=n=>Math.round(n).toLocaleString('en-US'),tiny=v=>v>=1e4?Math.round(v/1000)+'k':v>=1000?(v/1000).toFixed(1)+'k':String(Math.round(v));
+const daysIn=W=>W.reduce((a,w)=>a+w.days.filter(Boolean).length,0);
+// The program in use, or the last one with a trained day.
+const progressProgram=()=>program()||S.programs.filter(p=>programState(p,S.sessions).trained).sort((a,b)=>b.at-a.at)[0]||null;
+const placeOf=s=>s.day?dayAtOf(S.programs.find(p=>p.id===s.rid),s.day):null,easyDay=s=>!!placeOf(s)?.easy;
+const calRows=W=>`<span class="cal sm" role="img" aria-label="Days trained each week: ${W.map(w=>daysIn([w])).join(', ')}">${WD}${W.map(w=>w.days.map(d=>`<i class="${d?'f':''}"></i>`).join('')).join('')}</span>`;
+// How a session went against the last one that is fair to compare with.
+const versus=s=>{
+  if(easyDay(s))return'Easier week, so it is meant to be lighter';
+  const c=comparable(S.programs,S.sessions,s);if(!c)return'';
+  const a=sessionStats(c.s,ex),b=sessionStats(s,ex),k=a.kg&&b.kg?'kg':'sets';if(!a[k])return'';
+  const p=Math.round((b[k]/a[k]-1)*100),than=c.at?`day ${c.at.day} of week ${c.at.week}`:'last time';
+  return p?`<span class="${p>0?'good':''}">${p>0?'+':'−'}${Math.abs(p)}%${k==='sets'?' sets':''}</span> vs. ${than}`:`Same as ${than}`;
+};
+const spark=L=>{const k=L.some(s=>sessionStats(s,ex).kg)?'kg':'sets',P=L.map(s=>sessionStats(s,ex)[k]),most=Math.max(...P,1);return`<span class="spark" role="img" aria-label="${k==='kg'?'Kg lifted':'Sets'} in the last ${L.length} sessions: ${P.map(big).join(', ')}">${P.map((v,i)=>`<i class="${easyDay(L[i])?'ez':''}" style="height:${Math.max(6,v/most*100)}%"></i>`).join('')}</span>`};
+const fromTo=c=>{const e=ex(c.id);return`${setText(c.first,e)} → ${setText(c.now,e)}`};
+const delta=c=>{const e=ex(c.id),d=c.dw||c.dr;return c.dir===null?'':c.dir===0?'<span class="m dl">Same</span>':`<span class="dl n ${c.dir>0?'good':'m'}">${d>0?'+':'−'}${c.dw?`${kg(Math.abs(d))} kg`:`${Math.abs(d)}${unit(e)||(Math.abs(d)===1?' rep':' reps')}`}</span>`};
+const changeRow=c=>{const e=ex(c.id);return`<button class="it" data-a="exercise" data-id="${esc(c.id)}">${dot(e,c.now.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m n">${c.dir===null?`Starts at ${setText(c.now,e)}`:fromTo(c)}</span></span>${delta(c)||svg('go')}</button>`};
+const muscleDays=W=>{
+  const has=(L,m)=>L.some(id=>ex(id).muscles.includes(m)),did=d=>work(d.session).filter(e=>e.sets.length).map(e=>e.ex),plan=d=>d.items.filter(i=>!i.warm).map(i=>i.ex);
+  return MUSCLES.map(m=>{const n=W.days.filter(d=>d.session&&has(did(d),m)).length,all=n+W.days.filter(d=>!d.session&&!d.skipped&&has(plan(d),m)).length;
+    return`<div class="mus"><span>${m}</span><div>${Array.from({length:Math.max(all,1)},(_,k)=>`<i class="${k<n?'f':''}"></i>`).join('')}</div><span class="m n">${all?`${n} of ${all}`:'Not planned'}</span></div>`}).join('');
+};
 
 /* ---------- Views ---------- */
 const V={
@@ -294,17 +318,50 @@ routine({id}){
   <div class="row wrap gap"><button class="pill" data-a="dupRoutine">Duplicate</button><button class="pill warn" data-a="delRoutine">Delete routine</button></div>`;
 },
 progress(){
-  const ids=[...new Set(sorted().flatMap(s=>work(s).filter(e=>e.sets.length).map(e=>e.ex)))];
-  if(!ids.length)return bar('Progress')+`<h1>Progress</h1><div class="goal" style="margin-top:22px"><b>Your first session starts the chart</b><p class="m">Each bar will be one session. You can see your reps, weight and volume for every exercise.</p></div>`;
-  const id=ids.includes(ui.pick)?ui.pick:ids[0],e=ex(id),wk=thisWeek(),t0=weekStart(Date.now());
-  const weeks=Array.from({length:8},(_,k)=>{const d=new Date(t0);d.setDate(d.getDate()-7*(7-k));const a=d.getTime();d.setDate(d.getDate()+7);return S.sessions.filter(s=>s.t0>=a&&s.t0<d.getTime()).length});
-  const p=program(),st=p&&programState(p,S.sessions),W=st?.week,has=(L,m)=>L.some(id=>ex(id).muscles.includes(m)),trained=W?W.days.filter(d=>d.session).map(d=>d.session):wk,most=Math.max(...weeks,1);
-  const R=sorted().flatMap(s=>records(S.sessions,s).map(r=>({...r,t:s.t0}))).slice(0,5),past=sorted();
-  return bar('Progress')+`<h1>Progress</h1><div class="card"><button class="pick" data-a="pickChart"><b>${esc(e.name)}</b>${svg('down')}</button>${chart(id)}</div>
-  <h3>Days per muscle, ${W?`week ${W.n}`:'this week'}</h3><div class="card">${MUSCLES.map(m=>{const n=new Set(trained.filter(s=>has(work(s).filter(e=>e.sets.length).map(e=>e.ex),m)).map(s=>W?s.id:dayStart(s.t0))).size,all=W?Math.max(n,W.days.filter(d=>d.session||has(d.items.filter(i=>!i.warm).map(i=>i.ex),m)&&!d.skipped).filter(d=>d.session?has(work(d.session).filter(e=>e.sets.length).map(e=>e.ex),m):true).length):Math.max(n,1);return`<div class="mus"><span>${m}</span><div>${Array.from({length:Math.max(all,1)},(_,k)=>`<i class="${k<n?'f':''}"></i>`).join('')}</div><span class="m n">${W?all?`${n} of ${all}`:'Not planned':plural(n,'day')}</span></div>`}).join('')}</div>
-  <h3>Sessions per week</h3><div class="card"><div class="wk" role="img" aria-label="Sessions in the last 8 weeks: ${weeks.join(', ')}">${weeks.map(n=>`<div>${Array.from({length:most},(_,k)=>`<i class="${most-k<=n?'f':''}"></i>`).join('')}<span class="n">${n}</span></div>`).join('')}</div><p class="m" style="margin-top:4px">Last 8 weeks. This week is on the right.</p></div>
-  ${R.length?`<h3>Latest records</h3>${list(R.map(recRow).join(''))}`:''}
-  <h3>History</h3>${list((ui.all?past:past.slice(0,8)).map(s=>`<div class="swipe" data-swipe="rmSession" data-id="${esc(s.id)}"><div class="under">Delete</div><button class="it over" data-a="session" data-id="${esc(s.id)}"><span class="sp"><b>${esc(s.name)}</b><span class="m">${date(s.t0)}, ${setsIn(s)}</span></span>${svg('go')}</button></div>`).join(''))}${!ui.all&&past.length>8?`<button class="pill gap" data-a="allHist">Show all ${past.length}</button>`:''}`;
+  const L=sorted(),s=L[0];
+  if(!s)return bar('Progress')+`<h1>Progress</h1><div class="goal" style="margin-top:22px"><b>Your first session starts it</b><p class="m">You will see how far you are in your program, the days you train, how much you lift and what improves in each exercise.</p></div>`;
+  const p=progressProgram(),st=p&&programState(p,S.sessions),W=trainedWeeks(S.sessions,Date.now(),5),n=daysIn(W.slice(-1)),all=daysIn(W),t=sessionStats(s,ex),C=changes(S.sessions,ex),rep=C.filter(c=>c.dir!==null),up=rep.filter(c=>c.dir>0).length;
+  const card=(id,name,big,rest)=>`<button class="card lvl" data-a="level" data-id="${id}"><span class="lh">${name}${svg('go')}</span><b class="lb n">${big}</b>${rest}</button>`;
+  return bar('Progress')+`<h1>Progress</h1>
+  ${p?card('Program','Program',`${st.done} of ${plural(st.total,'day')}`,`<span class="m">${esc(p.name)}, ${st.over?'finished':p!==program()?'not in use':`week ${st.week?.n||1} of ${st.weeks.length}`}</span>${meter(st)}`):''}
+  ${card('Days','Days trained',`${plural(n,'day')} this week`,W.length>1?`<span class="m">${plural(all,'day')} in the last ${W.length} weeks</span>${calRows(W)}`:calRows(W))}
+  ${card('Sessions','Last session',t.kg?`${big(t.kg)} kg lifted`:plural(t.sets,'set'),`<span class="m">${versus(s)||`${t.kg?`${plural(t.sets,'set')} in ${t.min} min`:`${t.min} min`}${L.length===1?'. This is your starting point.':''}`}</span>${L.length>1?spark(L.slice(0,12).reverse()):''}`)}
+  ${C.length?card('Exercises','Exercises',rep.length?`${up} of ${rep.length} improved`:plural(C.length,'starting point'),rep.length?`<span class="chs">${rep.slice(0,4).map(c=>`<span class="ch"><span class="sp"><b>${esc(ex(c.id).name)}</b><span class="m n">${fromTo(c)}</span></span>${delta(c)}</span>`).join('')}</span>`:'<span class="m">Changes show after you repeat an exercise.</span>'):''}`;
+},
+levelProgram({id}){
+  const p=S.programs.find(x=>x.id===id)||progressProgram();if(!p)return head('Program')+'<p class="m gap">No program has a trained day yet.</p>';
+  const st=programState(p,S.sessions),W=st.week,mine=S.sessions.filter(s=>s.rid===p.id&&s.day),C=changes(mine,ex).filter(c=>c.dir!==null),done=st.done-st.trained;
+  const V_=st.weeks.map(w=>({w,L:w.days.filter(d=>d.session).map(d=>sessionStats(d.session,ex))})).filter(x=>x.L.length).map(({w,L})=>({w,v:L.reduce((a,x)=>a+x.kg,0)/L.length})),most=Math.max(...V_.map(x=>x.v),1);
+  const old=id?[]:S.programs.filter(x=>x!==p&&programState(x,S.sessions).trained).sort((a,b)=>b.at-a.at);
+  return head(esc(p.name)||'Untitled')+`<div class="card gap"><b class="n">${st.done} of ${plural(st.total,'day')} done</b>${done?`<span class="m">, ${done} skipped</span>`:''}${meter(st)}</div>
+  ${W?`<h3>Days per muscle, week ${W.n}</h3><div class="card">${muscleDays(W)}</div>`:''}
+  ${V_.some(x=>x.v)?`<h3>Weight lifted by week</h3><div class="card"><p class="m">Average kg per session${V_.some(x=>x.w.easy)?'. Lighter bars are easier weeks':''}.</p><div class="bars n many">${V_.map(({w,v})=>`<button class="${w.easy?'ez':''}" data-a="week" data-id="${esc(p.id)}" data-n="${w.n}" style="height:${Math.max(16,v/most*100)}%;${BLUE}" aria-label="Week ${w.n}: ${big(v)} kg">${tiny(v)}</button>`).join('')}</div><div class="axis many m n">${V_.map(({w})=>`<span>${w.n}</span>`).join('')}</div></div>`:''}
+  ${C.length?`<h3>Since it started</h3>${list(C.map(changeRow).join(''))}`:''}
+  <h3>Weeks</h3>${list(st.weeks.map(w=>`<button class="it" data-a="week" data-id="${esc(p.id)}" data-n="${w.n}"><span class="wn n ${w===W&&p===program()?'now':''}">${w.n}</span><span class="sp"><b>${esc(w.focus)||`Week ${w.n}`}</b><span class="m">${w.done} of ${plural(w.days.length,'day')} done${w.easy?', easier week':''}</span></span>${w.over?`<span class="fin" role="img" aria-label="Done">${svg('check')}</span>`:svg('go')}</button>`).join(''))}
+  ${old.length?`<h3>Other programs</h3>${list(old.map(x=>progRow(x,programState(x,S.sessions)).replace('data-a="program"','data-a="oldLevel"')).join(''))}`:''}`;
+},
+levelDays(){
+  const W=trainedWeeks(S.sessions,Date.now(),8),now=new Date(),by=new Map();for(const s of sorted())if(!by.has(dayStart(s.t0)))by.set(dayStart(s.t0),s);
+  if(!by.size)return head('Days trained')+'<p class="m gap">No sessions yet.</p>';
+  const first=new Date(Math.min(...by.keys())),M=[];for(let d=new Date(now.getFullYear(),now.getMonth(),1);d>=new Date(first.getFullYear(),first.getMonth(),1);d=new Date(d.getFullYear(),d.getMonth()-1,1))M.push(d);
+  const month=d=>{const y=d.getFullYear(),m=d.getMonth(),n=new Date(y,m+1,0).getDate(),D=Array.from({length:n},(_,i)=>new Date(y,m,i+1).getTime()),k=D.filter(t=>by.has(t)).length;
+    return`<h3>${d.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h3><div class="card cald"><p class="m">${plural(k,'day')} trained</p><div class="cal n">${WD}${'<span></span>'.repeat((d.getDay()+6)%7)}${D.map((t,i)=>by.has(t)?`<button data-a="session" data-id="${esc(by.get(t).id)}" aria-label="${date(t)}, trained">${i+1}</button>`:`<span class="${t===dayStart(now)?'td':''}">${i+1}</span>`).join('')}</div></div>`};
+  return head('Days trained')+`<div class="stat n lv">${count(daysIn(W.slice(-1)),'day').replace('</span>',' this week</span>')}${count(by.size,'day').replace('</span>',' in total</span>')}</div>
+  ${W.length>1?`<h3>Days per week</h3><div class="card"><div class="wk" role="img" aria-label="Days trained in the last ${W.length} weeks: ${W.map(w=>daysIn([w])).join(', ')}">${(L=>L.map(n=>`<div>${Array.from({length:Math.max(...L,1)},(_,k)=>`<i class="${Math.max(...L,1)-k<=n?'f':''}"></i>`).join('')}<span class="n">${n}</span></div>`).join(''))(W.map(w=>daysIn([w])))}</div><p class="m" style="margin-top:4px">Last ${W.length} weeks. This week is on the right.</p></div>`:''}
+  ${(ui.all?M:M.slice(0,3)).map(month).join('')}${!ui.all&&M.length>3?'<button class="pill gap" data-a="allHist">Show earlier months</button>':''}`;
+},
+levelSessions(){
+  const past=sorted();if(!past.length)return head('Sessions')+'<p class="m gap">No sessions yet.</p>';
+  const m=ui.level,P=past.slice(0,8).reverse().map(s=>({s,v:sessionStats(s,ex)[m]})),most=Math.max(...P.map(p=>p.v),1),vs=versus(past[0]),say=v=>m==='kg'?`${big(v)} kg`:m==='sets'?plural(v,'set'):`${v} min`;
+  return head('Sessions')+`<div class="card gap"><p class="m">${{kg:'Total kg lifted (weight × reps)',sets:'Working sets',min:'Minutes'}[m]}. One bar per session${P.some(p=>easyDay(p.s))?', lighter in easier weeks':''}.</p><div class="bars n many">${P.map(({s,v})=>`<button class="${easyDay(s)?'ez':''}" data-a="session" data-id="${esc(s.id)}" style="height:${Math.max(16,v/most*100)}%;${BLUE}" aria-label="${date(s.t0)}: ${say(v)}">${tiny(v)}</button>`).join('')}</div>${seg('levelBy',m,[['kg','Volume'],['sets','Sets'],['min','Time']])}</div>
+  ${vs?`<p class="m gap">Last session: ${vs}.</p>`:''}${m==='kg'?'<p class="m gap">Volume leaves out warm-ups, timed exercises and exercises without a weight.</p>':''}
+  <h3>History</h3>${list((ui.all?past:past.slice(0,8)).map(s=>{const t=sessionStats(s,ex),at=placeOf(s);return`<div class="swipe" data-swipe="rmSession" data-id="${esc(s.id)}"><div class="under">Delete</div><button class="it over" data-a="session" data-id="${esc(s.id)}"><span class="sp"><b>${esc(s.name)}</b><span class="m">${at?`Week ${at.week}, `:''}${date(s.t0)}, ${setsIn(s)}${t.kg?`, ${big(t.kg)} kg`:''}</span></span>${svg('go')}</button></div>`}).join(''))}${!ui.all&&past.length>8?`<button class="pill gap" data-a="allHist">Show all ${past.length}</button>`:''}`;
+},
+levelExercises(){
+  const C=changes(S.sessions,ex),R=sorted().flatMap(s=>records(S.sessions,s).map(r=>({...r,t:s.t0}))).slice(0,5);
+  return head('Exercises')+`<p class="m">From your first session to the latest one. Tap one to see its chart.</p>
+  ${C.length?`<div class="gap">${list(C.map(changeRow).join(''))}</div>`:'<p class="m gap">No exercises logged yet.</p>'}
+  ${R.length?`<h3>Latest records</h3>${list(R.map(recRow).join(''))}`:''}`;
 },
 session({id}){
   const s=S.sessions.find(x=>x.id===id);if(!s)return V.progress();
@@ -630,8 +687,7 @@ const A={
   discard(){ask('Discard this workout?','The sets you logged today will be lost.','Discard workout',A.drop)},
   drop(){S.cur=null;save();back()},
   allHist(){ui.all=true;render()},metric(d){ui.metric=d.k;const y=scrollY;render();scrollTo(0,y)},
-  pickChart(){const ids=[...new Set(S.sessions.flatMap(s=>work(s).filter(e=>e.sets.length).map(e=>e.ex)))].sort((a,b)=>ex(a).name.localeCompare(ex(b).name));sheet(()=>`<h2>Choose an exercise</h2>${list(ids.map(i=>`<button class="it" data-a="picked" data-id="${esc(i)}">${dot(ex(i),lastOf(i)?best(lastOf(i).sets).w:null)}<span class="sp"><b>${esc(ex(i).name)}</b><span class="m">${plural(logs(S.sessions,i).length,'session')}</span></span></button>`).join(''))}`)},
-  picked(d){ui.pick=d.id;ui.metric=null;closeSheet();render()},
+  level(d){ui.all=false;go({t:'level'+d.id})},oldLevel(d){go({t:'levelProgram',id:d.id})},levelBy(d){ui.level=d.k;const y=scrollY;render();scrollTo(0,y)},
   delSession(d){const s=S.sessions.find(x=>x.id===d.id);removable(S.sessions,s,'Session deleted');back()},
   newRoutine(){closeSheet();const r={id:uid(),name:'New routine',on:false,items:[]};S.routines.push(r);save();go({t:'routine',id:r.id})},
   rot(){const r=routine();r.on=!r.on;save();render()},

@@ -67,4 +67,39 @@ function nextRoutine(routines,sessions){
   const last=[...sessions].sort((a,b)=>b.t0-a.t0).find(s=>on.some(r=>r.id===s.rid));
   return last?on[(on.findIndex(r=>r.id===last.rid)+1)%on.length]:on[0];
 }
-if(typeof module!=='undefined')module.exports={isWarm,work,place,dayIds,basis,currentProgram,programState,dayPlan,loaded,settle,suggest,records,nextRoutine,weekNo,weekStart,logs,best};
+// Progress by levels: program, days, sessions and exercises. The app and the connector share these numbers. ex(id) returns the exercise.
+// On assisted machines the weight helps you, so progress means less of it.
+const assisted=e=>e.eq==='mach'&&/^assisted/i.test(e.name);
+// Total kg counts both sides. It leaves out warm-ups, timed work, assistance and exercises without a weight.
+function sessionStats(s,ex){
+  let kg=0,sets=0;
+  for(const e of work(s)){const x=ex(e.ex),D=e.sets.filter(d=>d.d);sets+=D.length;if(x&&loaded(x.eq)&&!x.u&&!assisted(x))for(const d of D)kg+=(d.w||0)*d.r*(x.side?2:1)}
+  return{kg,sets,min:Math.max(1,Math.round((s.t1-s.t0)/6e4))};
+}
+const dayAtOf=(p,id)=>{const i=p?p.weeks.findIndex(w=>w.days.some(d=>d.id===id)):-1;return i<0?null:{week:i+1,day:p.weeks[i].days.findIndex(d=>d.id===id)+1,easy:!!p.weeks[i].easy}};
+// The last workout that is fair to compare with: the same day of an earlier week, or the same routine, with at least half of the exercises in common.
+function comparable(programs,sessions,s){
+  const p=s.day&&programs.find(p=>p.id===s.rid),me=p&&dayAtOf(p,s.day),ids=x=>new Set(work(x).filter(e=>e.sets.some(d=>d.d)).map(e=>e.ex)),mine=ids(s);
+  if(s.day&&(!me||me.easy))return null;
+  const L=sessions.filter(x=>x.id!==s.id&&x.rid===s.rid&&x.t0<s.t0&&!x.day===!s.day).map(x=>({s:x,at:s.day?dayAtOf(p,x.day):null}))
+    .filter(x=>!s.day||x.at&&!x.at.easy&&x.at.day===me.day&&x.at.week<me.week).sort((a,b)=>b.s.t0-a.s.t0);
+  return L.find(({s:x})=>{const o=ids(x),n=[...mine].filter(i=>o.has(i)).length;return n&&n*2>=Math.max(o.size,mine.size)})||null;
+}
+// From the first time to the latest one. Easier weeks are left out, unless there is nothing else. dir: 1 better, 0 same, -1 lower, null with one session.
+function change(sessions,id,e){
+  const by=new Map();for(const h of logs(sessions,id)){const x=by.get(h.s);x?x.sets.push(...h.sets):by.set(h.s,{t:h.s.t0,easy:!!h.e.target.easy,sets:[...h.sets]})}
+  const A=[...by.values()],N=A.filter(x=>!x.easy),L=N.length?N:A;if(!L.length)return null;
+  const down=assisted(e),top=x=>{if(!down)return best(x.sets);const w=Math.min(...x.sets.map(s=>s.w||0));return{w,r:Math.max(...x.sets.filter(s=>(s.w||0)===w).map(s=>s.r))}};
+  const first=top(L[0]),now=top(L.at(-1)),dw=now.w-first.w,dr=now.r-first.r;
+  return{id,first,now,dw,dr,times:A.length,last:A.at(-1).t,dir:L.length<2?null:Math.sign(dw?down?-dw:dw:dr)};
+}
+// Every exercise done, the ones that improved first.
+const changes=(sessions,ex)=>[...new Set(sessions.flatMap(s=>work(s).map(e=>e.ex)))].map(id=>change(sessions,id,ex(id)||{eq:'body',name:''})).filter(Boolean).sort((a,b)=>(b.dir??-2)-(a.dir??-2)||b.last-a.last);
+// The last n weeks, from Monday, with the days trained. It starts at the first workout. local moves a time to the person's time zone.
+function trainedWeeks(sessions,now,n,local=t=>t){
+  const D=new Set(sessions.map(s=>dayStart(local(s.t0)))),first=D.size?weekStart(Math.min(...D)):Infinity,out=[];
+  for(let k=n-1;k>=0;k--){const d=new Date(weekStart(local(now)));d.setDate(d.getDate()-7*k);if(d.getTime()<first)continue;
+    out.push({start:d.getTime(),days:Array.from({length:7},(_,i)=>{const x=new Date(d);x.setDate(x.getDate()+i);return D.has(x.getTime())})})}
+  return out;
+}
+if(typeof module!=='undefined')module.exports={isWarm,work,place,dayIds,basis,currentProgram,programState,dayPlan,loaded,settle,suggest,records,nextRoutine,weekNo,weekStart,logs,best,assisted,sessionStats,dayAtOf,comparable,change,changes,trainedWeeks};
