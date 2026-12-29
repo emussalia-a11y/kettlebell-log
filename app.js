@@ -254,8 +254,8 @@ editEx(){
 },
   signin(){
     const f=ui.auth||{};
-    return head(f.sent?'Enter your code':'Sign in')+(f.sent?`<p class="m" style="margin-top:6px">We sent it to ${esc(f.email)}. It can take a minute, and it may land in spam.</p><label class="field">Code<input id="code" data-auth="code" inputmode="numeric" autocomplete="one-time-code" value="${esc(f.code||'')}"></label><button class="cta" style="margin-top:20px" data-a="verify" ${f.busy?'disabled':''}>Sign in</button><button class="cta alt" style="margin-top:10px" data-a="otherEmail">Use another email</button>`
-    :`<p class="m" style="margin-top:6px">Your routines and history are saved in your account, so you can use them on another phone and with Claude. The first time, this creates the account.</p><label class="field">Email<input id="email" data-auth="email" type="email" inputmode="email" autocomplete="email" value="${esc(f.email||'')}"></label><button class="cta" style="margin-top:20px" data-a="sendCode" ${f.busy?'disabled':''}>Email me a code</button>`);
+    return head(f.sent?'Check your email':'Sign in')+(f.sent?`<p class="m" style="margin-top:6px">We sent it to ${esc(f.email)}. It can take a minute, and it may land in spam.</p><p class="m gap">Type the code. If the email only has a link, do not open or preview it, because it works only once. Copy its address on a computer and paste it here.</p><label class="field">Code or link<input id="code" data-auth="code" autocomplete="one-time-code" value="${esc(f.code||'')}"></label><button class="cta" style="margin-top:20px" data-a="verify" ${f.busy?'disabled':''}>Sign in</button><button class="cta alt" style="margin-top:10px" data-a="otherEmail">Use another email</button>`
+    :`<p class="m" style="margin-top:6px">Your routines and history are saved in your account, so you can use them on another phone and with Claude. The first time, this creates the account.</p><label class="field">Email<input id="email" data-auth="email" type="email" inputmode="email" autocomplete="email" value="${esc(f.email||'')}"></label><button class="cta" style="margin-top:20px" data-a="sendCode" ${f.busy?'disabled':''}>Continue</button>`);
   },
   assistant(){
     const M=Object.entries(S.memories).sort((a,b)=>b[1].at-a[1].at);
@@ -547,17 +547,17 @@ const A={
     if(!navigator.onLine)return toast('You need an internet connection to sign in.');
     f.busy=true;keep();
     try{const{error}=await(await cloud()).auth.signInWithOtp({email,options:{shouldCreateUser:true}});f.busy=false;if(error)throw error;f.email=email;f.sent=true;f.code='';keep();$('#code')?.focus()}
-    catch(e){f.busy=false;keep();toast(e.status===429?'Too many codes requested. Wait a few minutes.':'The code could not be sent. Try again.')}
+    catch(e){f.busy=false;keep();toast(e.status===429?'Too many emails requested. Wait a while and try again.':'The email could not be sent. Try again.')}
   },
   otherEmail(){ui.auth={email:ui.auth.email};keep()},
   async verify(){
-    const f=ui.auth,token=(f.code||'').replace(/\D/g,'');if(token.length<6)return toast('Enter the full code.');
+    const f=ui.auth,p=proof(f.email,f.code);if(!p)return toast('Enter the full code, or paste the full link.');
     f.busy=true;keep();
     try{
-      const{data,error}=await sb.auth.verifyOtp({email:f.email,token,type:'email'});f.busy=false;if(error)throw error;
+      const{data,error}=await sb.auth.verifyOtp(p);f.busy=false;if(error)throw error;
       if(shadow?.owner&&shadow.owner!==data.user.id){await sb.auth.signOut({scope:'local'});user=null;ui.auth={};keep();return toast('This phone has the log of another account. Sign in with that one, or erase it in Settings.')}
       user=data.user;ui.auth=null;back();toast('You are signed in.');setTimeout(sync,300);
-    }catch{f.busy=false;keep();toast('That code did not work. Check it or ask for a new one.')}
+    }catch{f.busy=false;keep();toast('That did not work. Codes and links can be used once. Ask for a new one.')}
   },
   signOut(){
     if(S.cur)return toast('Finish or discard your workout first.');

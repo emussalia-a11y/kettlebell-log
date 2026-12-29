@@ -14,6 +14,13 @@ function docs(S){
   return D;
 }
 const splitKey=k=>{const i=k.indexOf('/');return[k.slice(0,i),k.slice(i+1)]};
+// People can paste the code from the email, or the sign-in link when the email has no code.
+function proof(email,text){
+  let t=String(text||'').trim();try{t=decodeURIComponent(t)}catch{}
+  const m=t.replace(/&amp;/g,'&').match(/[?&]token=([\w-]{20,})&type=(signup|magiclink|email)\b/);
+  if(m)return{token_hash:m[1],type:m[2]};
+  const c=t.replace(/\s/g,'');return/^\d{6,8}$/.test(c)?{email,token:c,type:'email'}:null;
+}
 const emptyShadow=owner=>({owner,cursor:0,items:{}});
 // What this phone changed since the last sync.
 function pending(S,sh){
@@ -50,4 +57,4 @@ function pull(S,sh,rows,fix,factory,newId){
   for(const r of rows)if(r.rev>sh.cursor)sh.cursor=r.rev;
   return{changed,copies};
 }
-if(typeof module!=='undefined')module.exports={canon,mark,docs,pending,pushed,pull,emptyShadow,SETTINGS};
+if(typeof module!=='undefined')module.exports={canon,mark,docs,pending,pushed,pull,emptyShadow,proof,SETTINGS};
