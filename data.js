@@ -21,6 +21,8 @@ const EXERCISES = [
 ];
 // Specific muscles for the exercises above, used by search and filters.
 const FINE = {'goblet-squat':'Quads,Glutes','kb-deadlift':'Glutes,Hamstrings,Lower back',swing:'Glutes,Hamstrings','one-arm-swing':'Glutes,Hamstrings,Abs','one-arm-press':'Shoulders,Triceps','split-squat':'Quads,Glutes','single-leg-rdl':'Hamstrings,Glutes','prying-squat':'Quads,Adductors','get-up':'Abs,Shoulders,Glutes',clean:'Glutes,Hamstrings,Traps',snatch:'Glutes,Hamstrings,Shoulders','cable-row':'Upper back,Lats,Biceps','lat-pulldown':'Lats,Biceps','cable-chest-press':'Chest,Triceps','pallof-press':'Abs','cable-curl':'Biceps','triceps-pressdown':'Triceps','push-up':'Chest,Triceps'};
+// Exercises people mostly use to warm up. They start with the warm-up tag when added, and the person or Claude can change it.
+const WARM = new Set('prying-squat,x-90-90-hip-rolls,x-ankle-cars,x-ankle-circle,x-arm-circle,x-band-pass-through,x-band-pull-apart,x-band-wall-slide,x-butt-kick,x-cat-cow,x-dynamic-adductor-stretch,x-dynamic-back-stretch,x-dynamic-chest-stretch,x-elbow-circle,x-fast-skipping,x-hand-to-hand-wrist-circle,x-high-knees,x-hip-cars,x-inchworm-no-push-up,x-inchworm-stretch,x-jumping-jacks,x-knee-cars,x-knee-circle,x-leg-swing,x-neck-cars,x-neck-circle,x-quadruped-hip-cars,x-quadruped-thoracic-rotation,x-quadruped-wrist-circle,x-runners-lunge-thoracic-rotation,x-scapular-cars,x-scapular-push-up,x-seated-thoracic-rotation,x-shoulder-cars,x-shoulder-circle,x-sidelying-90-90-thoracic-rotation'.split(','));
 const ROUTINES = [
   {id:'a',name:'Day A',on:true,items:[
     {ex:'goblet-squat',sets:3,min:10,max:20,rest:120,note:'3 seconds down'},

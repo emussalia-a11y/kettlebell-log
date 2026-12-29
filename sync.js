@@ -30,9 +30,10 @@ async function enter(sb,p){
   if(!p.session)return sb.auth.verifyOtp(p);
   const r=await sb.auth.setSession(p.session);return r.error?r:sb.auth.refreshSession();
 }
-const emptyShadow=owner=>({v:2,owner,cursor:0,items:{}});
-// Versions before programs skipped them, so the first sync after the update reads everything again.
-const upgrade=sh=>{if(sh&&sh.v!==2){sh.v=2;sh.cursor=0;for(const k of Object.keys(sh.items))if(k.startsWith('program/'))delete sh.items[k]}return sh};
+const emptyShadow=owner=>({v:3,owner,cursor:0,items:{}});
+// Older versions skipped programs (before 2) and dropped the warm-up mark (before 3), so the first sync after the update reads everything again.
+// again: take the same revision once more, unless this phone changed the row.
+const upgrade=sh=>{if(sh&&sh.v!==3){const old=sh.v!==2;sh.v=3;sh.cursor=0;for(const k of Object.keys(sh.items))if(old&&k.startsWith('program/'))delete sh.items[k];else if(/^(routine|program|session|custom)\//.test(k))sh.items[k].again=true}return sh};
 // What this phone changed since the last sync.
 function pending(S,sh){
   const D=docs(S),out=[];
@@ -55,8 +56,10 @@ function pull(S,sh,rows,fix,factory,newId){
   // Settings last, because they also carry the order of the routines.
   for(const row of [...rows].sort((a,b)=>(a.kind==='settings')-(b.kind==='settings')||a.rev-b.rev)){
     const{kind,id,rev}=row,key=kind+'/'+id,o=sh.items[key];
-    if(o&&rev<=o.rev)continue;
+    const again=o?.again&&rev===o.rev;if(o)delete o.again;
+    if(o&&rev<=o.rev&&!again)continue;
     const D=docs(S),mine=D.get(key),h=mine&&mark(mine),untouched=o?(o.gone?!mine:mine&&o.h===h):!mine||kind==='routine'&&factory[id]===h||kind==='settings';
+    if(again&&!untouched)continue;
     const theirs=row.deleted?null:fix(kind,id,row.data);
     if(untouched||mine&&theirs&&mark(theirs)===h){if(!(mine&&theirs&&mark(theirs)===h)&&(mine||theirs))set(kind,id,theirs)}
     else if(kind==='settings'){const was=o?.full||{},m={...theirs};for(const k of Object.keys(mine))if(canon(mine[k])!==canon(was[k]))m[k]=mine[k];set(kind,id,m);sh.items[key]={rev,h:'',full:theirs};continue}
