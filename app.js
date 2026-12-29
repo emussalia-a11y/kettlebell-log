@@ -7,7 +7,7 @@ const num=(x,d=0)=>Number.isFinite(+x)&&x!==null&&x!==''?+x:d;
 function clean(o){ // Accepts saved data or an imported file and returns a safe state.
   if(!o||typeof o!=='object'||!Array.isArray(o.sessions)||!Array.isArray(o.routines))throw Error('bad file');
   const target=t=>({sets:num(t?.sets,1),min:num(t?.min,1),max:num(t?.max,1),rest:num(t?.rest,120),note:String(t?.note??'')});
-  const entry=e=>({ex:String(e.ex),target:target(e.target),kind:String(e.kind??''),from:num(e.from),buy:e.buy?num(e.buy):null,sets:(e.sets||[]).map(s=>({w:s.w===null?null:num(s.w),r:num(s.r),d:!!s.d}))});
+  const entry=e=>({ex:String(e.ex),target:target(e.target),kind:String(e.kind??''),from:num(e.from),buy:e.buy?num(e.buy):null,note:String(e.note??''),sets:(e.sets||[]).map(s=>({w:s.w===null?null:num(s.w),r:num(s.r),d:!!s.d}))});
   const session=s=>({id:String(s.id),rid:String(s.rid),name:String(s.name),t0:num(s.t0),t1:num(s.t1),note:String(s.note??''),entries:(s.entries||[]).map(entry)});
   const S={...fresh(),...o};
   S.sessions=o.sessions.map(session);
@@ -54,16 +54,18 @@ const I={
   check:'<path d="M5 13l4.5 4.5L19 7"/>',back:'<path d="M15 5l-7 7 7 7"/>',down:'<path d="M5 9l7 7 7-7"/>',gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',minus:'<path d="M5 12h14"/>',grab:'<path d="M4 9h16M4 15h16"/>'};
 const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const bellArt=w=>`<svg class="art" viewBox="0 0 200 240" aria-hidden="true"><defs><clipPath id="cb"><path d="M100 78a80 80 0 0 0-54 139q6 9 18 9h72q12 0 18-9a80 80 0 0 0-54-139z"/></clipPath></defs><g style="--d:color-mix(in srgb,var(--acc) 80%,#000);--s:color-mix(in srgb,var(--acc) 64%,#000)"><path d="M58 118C30 44 56 20 100 20s70 24 42 98" fill="none" stroke="var(--s)" stroke-width="27"/><path d="M55 112C32 44 58 17 100 17s62 17 48 70" fill="none" stroke="var(--d)" stroke-width="17"/><g clip-path="url(#cb)"><rect width="200" height="240" fill="var(--d)"/><path d="M200 60v180H40c90 0 130-70 118-160z" fill="var(--s)"/></g><circle cx="96" cy="156" r="45" fill="#fff"/><text x="96" y="173" text-anchor="middle" font-size="48" font-weight="800" fill="#171718">${kg(w)}</text></g></svg>`;
-// Equipment symbols: a bell in its weight color, or a cable machine. Bodyweight has none, but keeps names aligned.
+// Equipment symbols: a bell in its weight color, or a cable machine, or a push-up for bodyweight.
 const CABLE='<svg class="eq" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 41h38M6 41V4h28M19 41V4"/><path d="M10 23h5M10 27.5h5M10 32h5M10 36.5h5" stroke-width="3.2"/><circle cx="33" cy="8" r="3.6" fill="var(--bg)"/><path d="M33 12v11l-6 8h12l-6-8"/></svg>';
+const BODY='<svg class="eq" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="36.5" cy="13" r="4.3" fill="currentColor" stroke="none"/><path d="M30 19.5L17 26 5 33.5" stroke-width="5.4"/><path d="M29.5 20.5l3 7-1.5 7.5" stroke-width="3.6"/><path d="M3 38.5h38" stroke-width="2.4"/></svg>';
 const dot=(e,w)=>{
   if(e.eq==='cable')return`<span class="eqw" role="img" aria-label="Cable machine">${CABLE}</span>`;
-  if(e.eq!=='kb')return'<span class="eqw"></span>';
+  if(e.eq!=='kb')return`<span class="eqw" role="img" aria-label="Bodyweight">${BODY}</span>`;
   const k=w??S.bells[0];
   return`<span class="eqw" role="img" aria-label="Kettlebell, ${kg(k)} kg"><svg class="eq" viewBox="0 0 44 44" style="${cvar(k)}"><path d="M14 20C8 8 12 3.5 22 3.5S36 8 30 20" fill="none" stroke="var(--c)" stroke-width="5"/><path d="M22 12.5a15 15 0 0 0-10.5 25.7q1.6 3.3 5 3.3h11q3.4 0 5-3.3A15 15 0 0 0 22 12.5z" fill="var(--c)"/><text x="22" y="32.6" text-anchor="middle" font-size="14.5" font-weight="800" fill="var(--o)">${kg(k)}</text></svg></span>`;
 };
 const thumb=e=>`<span class="th" ${e.video?`style="background-image:url(https://i.ytimg.com/vi/${e.video}/mqdefault.jpg)"`:''}></span>`;
 const lastOf=id=>logs(S.sessions,id).at(-1);
+const notesOf=id=>sorted().flatMap(s=>s.entries.filter(e=>e.ex===id&&e.note?.trim()).map(e=>({t:s.t0,note:e.note.trim()})));
 const hint=t=>suggest(ex(t.ex).eq,t,lastOf(t.ex),S.bells,S.step);
 
 /* ---------- Navigation ---------- */
@@ -135,7 +137,8 @@ live(){
     ${tips[E.kind]?`<div class="goal"><b>${{first:'Find your starting point',up:'Go up in weight',maxed:'Make it harder',reps:'Goal for today'}[E.kind]}</b><p class="m">${tips[E.kind]}</p></div>`:''}
     <div class="set hd ${nw?'nw':''}" style="margin-top:20px"><span></span><span>Last time</span>${nw?'':'<span>Weight</span>'}<span>Reps</span><span></span></div>
     ${E.sets.map((s,j)=>`<div class="set ${nw?'nw':''} ${s.d?'done':''}"><b>${j+1}</b><span class="m n">${L?.sets[j]?(nw?L.sets[j].r:`${kg(L.sets[j].w)} × ${L.sets[j].r}`):'–'}</span>${nw?'':`<button class="v n" data-a="editSet" data-j="${j}" aria-label="Weight, set ${j+1}">${s.w===null?'?':kg(s.w)}</button>`}<button class="v n" data-a="editSet" data-j="${j}" aria-label="Reps, set ${j+1}">${s.r}</button><button class="ok" data-a="check" data-j="${j}" aria-pressed="${s.d}" aria-label="Complete set ${j+1}">${svg('check')}</button></div>`).join('')}
-    <div class="row gap"><button class="pill" data-a="addSet">Add set</button></div>`;
+    <div class="row gap"><button class="pill" data-a="addSet">Add set</button></div>
+    <label class="field">Notes<textarea id="enote" class="short" data-enote="${c.i}" placeholder="Seat height, grip, how it felt">${esc(E.note)}</textarea></label>${(p=>p?`<p class="m old"><b>Last note, ${date(p.t)}:</b> ${esc(p.note)}</p>`:'')(notesOf(E.ex)[0])}`;
     const nx=c.entries.findIndex((x,k)=>k!==c.i&&x.sets.some(s=>!s.d));
     if(done)h+=nx<0?`<button class="cta" style="margin-top:20px" data-a="finish">Finish workout</button>`:`<button class="cta" style="margin-top:20px" data-a="open" data-i="${nx}">Next: ${esc(ex(c.entries[nx].ex).name)}</button>`;
   }
@@ -165,13 +168,13 @@ routine({id}){
   <div class="row wrap gap"><button class="pill" data-a="dupRoutine">Duplicate</button><button class="pill warn" data-a="delRoutine">Delete routine</button></div>`;
 },
 progress(){
-  const ids=[...new Set(sorted().flatMap(s=>s.entries.map(e=>e.ex)))];
+  const ids=[...new Set(sorted().flatMap(s=>s.entries.filter(e=>e.sets.length).map(e=>e.ex)))];
   if(!ids.length)return`<h1>Progress</h1><div class="goal" style="margin-top:22px"><b>Your first session starts the chart</b><p class="m">Each bar will be one session, in the color of the bell you used. Reps climb, then start over in a new color when you move up.</p></div>`;
   const id=ids.includes(ui.pick)?ui.pick:ids[0],e=ex(id),wk=thisWeek(),t0=weekStart(Date.now());
   const weeks=Array.from({length:8},(_,k)=>{const d=new Date(t0);d.setDate(d.getDate()-7*(7-k));const a=d.getTime();d.setDate(d.getDate()+7);return S.sessions.filter(s=>s.t0>=a&&s.t0<d.getTime()).length});
   const R=sorted().flatMap(s=>records(S.sessions,s).map(r=>({...r,t:s.t0}))).slice(0,5),list=sorted();
   return`<h1>Progress</h1><div class="row" style="margin-top:18px"><b class="sp" style="font-size:19px">${esc(e.name)}</b><button class="pill" data-a="pickChart">Change</button></div>${chart(id)}
-  <h3>Training days per muscle, this week</h3>${MUSCLES.map(m=>{const n=new Set(wk.filter(s=>s.entries.some(e=>ex(e.ex).muscles.includes(m))).map(s=>dayStart(s.t0))).size;return`<div class="mus"><span>${m}</span><div><i class="${n>0?'f':''}"></i><i class="${n>1?'f':''}"></i></div><span class="m n">${n} of 2</span></div>`}).join('')}
+  <h3>Training days per muscle, this week</h3>${MUSCLES.map(m=>{const n=new Set(wk.filter(s=>s.entries.some(e=>e.sets.length&&ex(e.ex).muscles.includes(m))).map(s=>dayStart(s.t0))).size;return`<div class="mus"><span>${m}</span><div><i class="${n>0?'f':''}"></i><i class="${n>1?'f':''}"></i></div><span class="m n">${n} of 2</span></div>`}).join('')}
   <h3>Sessions per week</h3><div class="wk" role="img" aria-label="Sessions in the last 8 weeks: ${weeks.join(', ')}">${weeks.map(n=>`<div>${Array.from({length:Math.max(n,S.goal)},(_,k)=>`<i class="${Math.max(n,S.goal)-k<=n?'f':''}"></i>`).join('')}<span class="n">${n}</span></div>`).join('')}</div><p class="m" style="margin-top:4px">Last 8 weeks. This week is on the right.</p>
   ${R.length?`<h3>Latest records</h3>${R.map(recRow).join('')}`:''}
   <h3>History</h3>${(ui.all?list:list.slice(0,8)).map(s=>`<button class="it" data-a="session" data-id="${esc(s.id)}"><span class="sp"><b>${esc(s.name)}</b><span class="m">${date(s.t0)}, ${plural(s.entries.reduce((a,e)=>a+e.sets.length,0),'set')}</span></span></button>`).join('')}${!ui.all&&list.length>8?`<button class="pill gap" data-a="allHist">Show all ${list.length}</button>`:''}`;
@@ -179,8 +182,8 @@ progress(){
 session({id}){
   const s=S.sessions.find(x=>x.id===id);if(!s)return V.progress();
   return head(esc(s.name))+`<p class="m" style="margin-top:6px">${date(s.t0)}, ${Math.max(1,Math.round((s.t1-s.t0)/6e4))} min. Tap a set to correct it.</p>
-  ${s.entries.map((en,i)=>{const e=ex(en.ex);return`<h3>${esc(e.name)}</h3><div class="row wrap">${en.sets.map((x,j)=>`<button class="pill n" data-a="editOld" data-id="${esc(id)}" data-i="${i}" data-j="${j}">${setText(x,e)}</button>`).join('')}</div>`}).join('')}
-  <label class="field">Notes<textarea id="note" data-note="${esc(id)}">${esc(s.note)}</textarea></label><button class="pill warn gap" data-a="delSession" data-id="${esc(id)}">Delete session</button>`;
+  ${s.entries.map((en,i)=>{const e=ex(en.ex);return`<h3>${esc(e.name)}</h3><div class="row wrap">${en.sets.map((x,j)=>`<button class="pill n" data-a="editOld" data-id="${esc(id)}" data-i="${i}" data-j="${j}">${setText(x,e)}</button>`).join('')}</div><textarea class="short gap" id="on${i}" data-onote="${i}" data-id="${esc(id)}" aria-label="Notes for ${esc(e.name)}" placeholder="Notes for this exercise">${esc(en.note)}</textarea>`}).join('')}
+  <label class="field">Workout notes<textarea id="note" data-note="${esc(id)}">${esc(s.note)}</textarea></label><button class="pill warn gap" data-a="delSession" data-id="${esc(id)}">Delete session</button>`;
 },
 library(){
   return`<div class="row"><h1 class="sp">Exercises</h1><button class="pill" data-a="newEx">New</button></div><input id="q" class="gap" type="search" placeholder="Search exercises" aria-label="Search exercises" value="${esc(ui.q)}" autocomplete="off">${filters()}<div id="list">${libList()}</div>`;
@@ -191,6 +194,7 @@ exercise({id}){
   `<p class="m" style="margin-top:6px">${[{kb:'Kettlebell',cable:'Cable',body:'Bodyweight'}[e.eq],...e.muscles].map(esc).join(', ')}</p>
   ${e.video?`<button class="vid" data-a="play" data-v="${e.video}" aria-label="Play technique video" style="background-image:url(https://i.ytimg.com/vi/${e.video}/hqdefault.jpg)"><i><svg viewBox="0 0 24 24"><path d="M4 2l18 10L4 22z"/></svg></i></button><p class="m">${e.channel?`Video by ${esc(e.channel)}. `:''}<a href="https://www.youtube.com/watch?v=${e.video}" target="_blank" rel="noopener">Open in YouTube</a></p>`:`<div class="goal"><b>No video yet</b><p class="m">Tap Edit to add a YouTube link.</p></div>`}
   ${e.cues.length?`<h3>Key points</h3><ul>${e.cues.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+  ${(N=>N.length?`<h3>Your notes</h3>${N.slice(0,10).map(n=>`<div class="note"><span class="m">${date(n.t)}</span><p>${esc(n.note)}</p></div>`).join('')}`:'')(notesOf(id))}
   ${lastOf(id)?`<h3>Your progress</h3>${chart(id)}`:''}`;
 },
 editEx(){
@@ -257,7 +261,7 @@ const picker=(title,action)=>{ui.q='';ui.eq='all';pickA=action;sheet(()=>`<h2>${
 let pickA='exercise';
 
 /* ---------- Workout ---------- */
-const makeEntry=t=>{const s=hint(t);return{ex:t.ex,target:{sets:t.sets,min:t.min,max:t.max,rest:t.rest,note:t.note||''},kind:s.kind,from:s.from||0,buy:s.buy||null,sets:s.reps.map(r=>({w:s.w,r,d:false}))}};
+const makeEntry=t=>{const s=hint(t);return{ex:t.ex,target:{sets:t.sets,min:t.min,max:t.max,rest:t.rest,note:t.note||''},kind:s.kind,from:s.from||0,buy:s.buy||null,note:'',sets:s.reps.map(r=>({w:s.w,r,d:false}))}};
 const defaultT=id=>({ex:id,sets:adapt()?2:3,min:8,max:12,rest:120,note:''});
 function start(id){
   const r=S.routines.find(x=>x.id===id);if(!r)return;
@@ -265,7 +269,7 @@ function start(id){
   save();go({t:'live'});
 }
 function finish(){
-  const c=S.cur,entries=c.entries.map(e=>({...e,sets:e.sets.filter(s=>s.d)})).filter(e=>e.sets.length);
+  const c=S.cur,entries=c.entries.map(e=>({...e,sets:e.sets.filter(s=>s.d)})).filter(e=>e.sets.length||e.note?.trim());
   const s={id:c.id,rid:c.rid,name:c.name,t0:c.t0,t1:Date.now(),note:'',entries};
   S.sessions.push(s);S.start??=s.t0;S.cur=null;save();
   navigator.storage?.persist?.().catch(()=>{});
@@ -337,7 +341,7 @@ const A={
   discard(){ask('Discard this workout?','The sets you logged today will be lost.','Discard workout',A.drop)},
   drop(){S.cur=null;save();back()},
   allHist(){ui.all=true;render()},metric(d){ui.metric=d.k;const y=scrollY;render();scrollTo(0,y)},
-  pickChart(){const ids=[...new Set(S.sessions.flatMap(s=>s.entries.map(e=>e.ex)))].sort((a,b)=>ex(a).name.localeCompare(ex(b).name));sheet(()=>`<h2>Choose an exercise</h2>${ids.map(i=>`<button class="it" data-a="picked" data-id="${esc(i)}">${dot(ex(i),lastOf(i)?best(lastOf(i).sets).w:null)}<span class="sp"><b>${esc(ex(i).name)}</b><span class="m">${plural(logs(S.sessions,i).length,'session')}</span></span></button>`).join('')}`)},
+  pickChart(){const ids=[...new Set(S.sessions.flatMap(s=>s.entries.filter(e=>e.sets.length).map(e=>e.ex)))].sort((a,b)=>ex(a).name.localeCompare(ex(b).name));sheet(()=>`<h2>Choose an exercise</h2>${ids.map(i=>`<button class="it" data-a="picked" data-id="${esc(i)}">${dot(ex(i),lastOf(i)?best(lastOf(i).sets).w:null)}<span class="sp"><b>${esc(ex(i).name)}</b><span class="m">${plural(logs(S.sessions,i).length,'session')}</span></span></button>`).join('')}`)},
   picked(d){ui.pick=d.id;ui.metric=null;closeSheet();render()},
   delSession(d){const s=S.sessions.find(x=>x.id===d.id);removable(S.sessions,s,'Session deleted');back()},
   newRoutine(){const r={id:uid(),name:'New routine',on:false,items:[]};S.routines.push(r);save();go({t:'routine',id:r.id})},
@@ -390,6 +394,8 @@ document.addEventListener('input',e=>{
   else if(d.d)draft[d.d]=t.value;
   else if(d.p&&pend)pend[d.p]=d.p==='note'?t.value:t.value.trim()===''?(d.p==='w'?null:0):Math.max(0,num(t.value.replace(',','.'),pend[d.p]));
   else if(d.note){S.sessions.find(s=>s.id===d.note).note=t.value;save()}
+  else if(d.enote){S.cur.entries[d.enote].note=t.value;save()}
+  else if(d.onote){S.sessions.find(s=>s.id===d.id).entries[d.onote].note=t.value;save()}
   else if(d.rname){S.routines.find(r=>r.id===d.rname).name=t.value;save();$('h1').textContent=t.value||'Untitled'}
 });
 document.addEventListener('focusin',e=>{if(e.target.matches('.big input'))e.target.select()});
