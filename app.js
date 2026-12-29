@@ -51,10 +51,17 @@ function currentBell(){
 }
 const I={
   today:'<path d="M9 9C5 3 8 3 12 3s7 0 3 6"/><circle cx="12" cy="15" r="6.5"/>',routines:'<path d="M4 6h16M4 12h16M4 18h10"/>',progress:'<path d="M5 20v-6M12 20V9M19 20V4"/>',library:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/>',
-  check:'<path d="M5 13l4.5 4.5L19 7"/>',back:'<path d="M15 5l-7 7 7 7"/>',down:'<path d="M5 9l7 7 7-7"/>',gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',minus:'<path d="M5 12h14"/>',grab:'<path d="M4 9h16M4 15h16"/>',cable:'<path d="M12 3v10M8 21h8M12 13l-4 8M12 13l4 8"/>',body:'<circle cx="12" cy="5" r="2.4"/><path d="M12 9v6M6 10h12M12 15l-3 6M12 15l3 6"/>'};
+  check:'<path d="M5 13l4.5 4.5L19 7"/>',back:'<path d="M15 5l-7 7 7 7"/>',down:'<path d="M5 9l7 7 7-7"/>',gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',minus:'<path d="M5 12h14"/>',grab:'<path d="M4 9h16M4 15h16"/>'};
 const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const bellArt=w=>`<svg class="art" viewBox="0 0 200 240" aria-hidden="true"><defs><clipPath id="cb"><path d="M100 78a80 80 0 0 0-54 139q6 9 18 9h72q12 0 18-9a80 80 0 0 0-54-139z"/></clipPath></defs><g style="--d:color-mix(in srgb,var(--acc) 80%,#000);--s:color-mix(in srgb,var(--acc) 64%,#000)"><path d="M58 118C30 44 56 20 100 20s70 24 42 98" fill="none" stroke="var(--s)" stroke-width="27"/><path d="M55 112C32 44 58 17 100 17s62 17 48 70" fill="none" stroke="var(--d)" stroke-width="17"/><g clip-path="url(#cb)"><rect width="200" height="240" fill="var(--d)"/><path d="M200 60v180H40c90 0 130-70 118-160z" fill="var(--s)"/></g><circle cx="96" cy="156" r="45" fill="#fff"/><text x="96" y="173" text-anchor="middle" font-size="48" font-weight="800" fill="#171718">${kg(w)}</text></g></svg>`;
-const dot=(e,w)=>e.eq==='kb'?`<span class="dot n" style="${cvar(w??S.bells[0])}">${kg(w??S.bells[0])}</span>`:`<span class="dot">${svg(e.eq)}</span>`;
+// Equipment symbols: a bell in its weight color, or a cable machine. Bodyweight has none, but keeps names aligned.
+const CABLE='<svg class="eq" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 41h38M6 41V4h28M19 41V4"/><path d="M10 23h5M10 27.5h5M10 32h5M10 36.5h5" stroke-width="3.2"/><circle cx="33" cy="8" r="3.6" fill="var(--bg)"/><path d="M33 12v11l-6 8h12l-6-8"/></svg>';
+const dot=(e,w)=>{
+  if(e.eq==='cable')return`<span class="eqw" role="img" aria-label="Cable machine">${CABLE}</span>`;
+  if(e.eq!=='kb')return'<span class="eqw"></span>';
+  const k=w??S.bells[0];
+  return`<span class="eqw" role="img" aria-label="Kettlebell, ${kg(k)} kg"><svg class="eq" viewBox="0 0 44 44" style="${cvar(k)}"><path d="M14 20C8 8 12 3.5 22 3.5S36 8 30 20" fill="none" stroke="var(--c)" stroke-width="5"/><path d="M22 12.5a15 15 0 0 0-10.5 25.7q1.6 3.3 5 3.3h11q3.4 0 5-3.3A15 15 0 0 0 22 12.5z" fill="var(--c)"/><text x="22" y="32.6" text-anchor="middle" font-size="14.5" font-weight="800" fill="var(--o)">${kg(k)}</text></svg></span>`;
+};
 const thumb=e=>`<span class="th" ${e.video?`style="background-image:url(https://i.ytimg.com/vi/${e.video}/mqdefault.jpg)"`:''}></span>`;
 const lastOf=id=>logs(S.sessions,id).at(-1);
 const hint=t=>suggest(ex(t.ex).eq,t,lastOf(t.ex),S.bells,S.step);
@@ -132,7 +139,7 @@ live(){
     const nx=c.entries.findIndex((x,k)=>k!==c.i&&x.sets.some(s=>!s.d));
     if(done)h+=nx<0?`<button class="cta" style="margin-top:20px" data-a="finish">Finish workout</button>`:`<button class="cta" style="margin-top:20px" data-a="open" data-i="${nx}">Next: ${esc(ex(c.entries[nx].ex).name)}</button>`;
   }
-  h+=`<h3>All exercises</h3>${c.entries.map((x,k)=>{const e=ex(x.ex),d=x.sets.filter(s=>s.d).length;return k===c.i?'':`<button class="it" data-a="open" data-i="${k}">${d===x.sets.length?`<span class="dot" style="--c:var(--acc);--o:var(--on)">${svg('check')}</span>`:dot(e,x.sets[0]?.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${d?`${d} of ${plural(x.sets.length,'set')} done`:dose(x.target,e)}</span></span></button>`}).join('')}
+  h+=`<h3>All exercises</h3>${c.entries.map((x,k)=>{const e=ex(x.ex),d=x.sets.filter(s=>s.d).length;return k===c.i?'':`<button class="it" data-a="open" data-i="${k}">${dot(e,x.sets[0]?.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${d?`${d} of ${plural(x.sets.length,'set')} done`:dose(x.target,e)}</span></span>${d===x.sets.length?`<span class="fin" role="img" aria-label="Done">${svg('check')}</span>`:''}</button>`}).join('')}
   <div class="row gap wrap"><button class="pill" data-a="addLive">Add exercise</button><button class="pill warn" data-a="discard">Discard workout</button></div>`;
   return h;
 },

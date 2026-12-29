@@ -45,8 +45,8 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .it b{font-weight:680;display:block;overflow-wrap:anywhere}.it .hit{flex:1;text-align:left;min-height:44px}
 .it.drag{position:relative;z-index:2;box-shadow:0 8px 24px -8px #0007;border-radius:14px}
 .grab{touch-action:none;width:32px;height:44px;display:grid;place-items:center;color:var(--mute);cursor:grab;flex:none}
-.dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;background:var(--c,var(--soft));color:var(--o,var(--ink))}
-.dot svg{width:20px;height:20px}
+.eqw{width:44px;height:44px;flex:none}.eq{display:block;width:44px;height:44px}
+.fin{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--acc);color:var(--on)}.fin svg{width:17px;height:17px;stroke-width:3.2}
 .th{width:84px;height:54px;border-radius:12px;background:var(--soft) center/cover;flex:none}
 
 .set{display:grid;grid-template-columns:22px minmax(0,1fr) 76px 76px 48px;gap:8px;align-items:center;margin-top:8px}
