@@ -6,7 +6,7 @@
 <title>Kettlebell log</title>
 <meta name="description" content="Log your workouts, follow your progress and check technique videos.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#1f5eff">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kettlebell">
@@ -15,18 +15,22 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="boot">
 <div id="player"></div>
-<main id="app"></main>
-<div id="bar"></div>
-<div id="sheet" hidden></div>
+<main id="app" class="page"></main>
+<div id="bar" class="glass" inert><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle id="arc" cx="24" cy="24" r="21" pathLength="100"/></svg><div class="sp"><span>Rest</span><strong class="n" id="left">0:00</strong></div><button data-a="rest" data-k="15">+15 s</button><button data-a="rest" data-k="0">Skip</button></div>
+<button id="mini" class="glass" data-a="resume" inert><span class="mi"></span><span class="sp"><b class="mt"></b><span class="ms n"></span></span><span class="go">Resume</span></button>
+<nav id="tabs" class="glass" aria-label="Sections"></nav>
+<div id="sheet" class="sh" hidden></div>
 <div id="toast" role="status"></div>
+<label id="feel" hidden><input type="checkbox" switch tabindex="-1"></label>
 <script src="data.js"></script>
 <script src="library.js"></script>
 <script src="body.js"></script>
 <script src="logic.js"></script>
 <script src="config.js"></script>
 <script src="sync.js"></script>
+<script src="motion.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
