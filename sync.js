@@ -1,0 +1,53 @@
+// Keeps the phone and the account in step, one routine or session at a time. No DOM or network here, so node can test it.
+const SETTINGS=['bells','start','adaptOff','hinge','step','goal','hidden'];
+// The database reorders keys, so rows are compared with their keys sorted.
+const canon=x=>Array.isArray(x)?`[${x.map(canon)}]`:x&&typeof x==='object'?`{${Object.keys(x).filter(k=>x[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canon(x[k]))}}`:JSON.stringify(x)??'null';
+const mark=x=>{let a=0xdeadbeef,b=0x41c6ce57;const s=canon(x);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return(a>>>0).toString(36)+(b>>>0).toString(36)+s.length};
+const without=({id,...x})=>x;
+function docs(S){
+  const D=new Map();
+  for(const r of S.routines)D.set('routine/'+r.id,without(r));
+  for(const s of S.sessions)D.set('session/'+s.id,without(s));
+  for(const[id,e]of Object.entries(S.custom))D.set('custom/'+id,without(e));
+  for(const[id,m]of Object.entries(S.memories))D.set('memory/'+id,m);
+  D.set('settings/settings',{...Object.fromEntries(SETTINGS.map(k=>[k,S[k]])),order:S.routines.map(r=>r.id),tz:S.tz||''});
+  return D;
+}
+const splitKey=k=>{const i=k.indexOf('/');return[k.slice(0,i),k.slice(i+1)]};
+const emptyShadow=owner=>({owner,cursor:0,items:{}});
+// What this phone changed since the last sync.
+function pending(S,sh){
+  const D=docs(S),out=[];
+  for(const[key,data]of D){const o=sh.items[key],h=mark(data);if(o?.h!==h){const[kind,id]=splitKey(key);out.push({kind,id,data,base:o?.rev||0,h})}}
+  for(const[key,o]of Object.entries(sh.items))if(!o.gone&&!D.has(key)){const[kind,id]=splitKey(key);out.push({kind,id,deleted:true,base:o.rev,h:null})}
+  return out;
+}
+function pushed(sh,sent,done){
+  for(const d of done){const c=sent.find(x=>x.kind===d.kind&&x.id===d.id),key=d.kind+'/'+d.id;sh.items[key]=c.deleted?{rev:d.rev,gone:true}:{rev:d.rev,h:c.h,...(c.kind==='settings'?{full:c.data}:{})}}
+}
+// Applies rows from the account. fix() cleans a row the way the app cleans its own data; factory holds the starting routines.
+function pull(S,sh,rows,fix,factory,newId){
+  let changed=false;const copies=[];
+  const set=(kind,id,data)=>{changed=true;
+    if(kind==='routine'||kind==='session'){const L=kind==='routine'?S.routines:S.sessions,i=L.findIndex(x=>x.id===id);if(!data){if(i>=0)L.splice(i,1)}else if(i>=0)L[i]={id,...data};else L.push({id,...data})}
+    else if(kind==='custom'){if(data)S.custom[id]={id,...data};else delete S.custom[id]}
+    else if(kind==='memory'){if(data)S.memories[id]=data;else delete S.memories[id]}
+    else if(data){for(const k of SETTINGS)if(k in data)S[k]=data[k];const o=data.order||[],at=r=>{const i=o.indexOf(r.id);return i<0?1e9:i};S.routines.sort((a,b)=>at(a)-at(b))}
+  };
+  // Settings last, because they also carry the order of the routines.
+  for(const row of [...rows].sort((a,b)=>(a.kind==='settings')-(b.kind==='settings')||a.rev-b.rev)){
+    const{kind,id,rev}=row,key=kind+'/'+id,o=sh.items[key];
+    if(o&&rev<=o.rev)continue;
+    const D=docs(S),mine=D.get(key),h=mine&&mark(mine),untouched=o?(o.gone?!mine:mine&&o.h===h):!mine||kind==='routine'&&factory[id]===h||kind==='settings';
+    const theirs=row.deleted?null:fix(kind,id,row.data);
+    if(untouched||mine&&theirs&&mark(theirs)===h){if(!(mine&&theirs&&mark(theirs)===h)&&(mine||theirs))set(kind,id,theirs)}
+    else if(kind==='settings'){const was=o?.full||{},m={...theirs};for(const k of Object.keys(mine))if(canon(mine[k])!==canon(was[k]))m[k]=mine[k];set(kind,id,m);sh.items[key]={rev,h:'',full:theirs};continue}
+    else if(kind==='routine'&&theirs){if(mine){const c={...mine,id:newId(),name:mine.name+' (this phone)',on:false};S.routines.push(c);copies.push(c.name)}set(kind,id,theirs)}
+    else{sh.items[key]={rev,h:'',...(mine?{}:{h:'-'})};continue} // The phone keeps its version and sends it next.
+    const now=docs(S).get(key);
+    sh.items[key]=theirs?{rev,h:mark(now),...(kind==='settings'?{full:now}:{})}:{rev,gone:true};
+  }
+  for(const r of rows)if(r.rev>sh.cursor)sh.cursor=r.rev;
+  return{changed,copies};
+}
+if(typeof module!=='undefined')module.exports={canon,mark,docs,pending,pushed,pull,emptyShadow,SETTINGS};

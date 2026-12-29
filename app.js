@@ -2,20 +2,28 @@
 { // Block scope: names such as `top` already exist on window.
 /* ---------- State ---------- */
 const KEY='kettlebell-log-v1';
-const fresh=()=>({v:1,custom:{},hidden:[],routines:structuredClone(ROUTINES),sessions:[],cur:null,bells:[12],start:null,adaptOff:false,hinge:false,step:2.5,goal:3,sound:true,backup:null});
+const fresh=()=>({v:1,custom:{},hidden:[],routines:structuredClone(ROUTINES),sessions:[],cur:null,bells:[12],start:null,adaptOff:false,hinge:false,step:2.5,goal:3,sound:true,backup:null,memories:{}});
 const num=(x,d=0)=>Number.isFinite(+x)&&x!==null&&x!==''?+x:d;
+const target=t=>({sets:num(t?.sets,1),min:num(t?.min,1),max:num(t?.max,1),rest:num(t?.rest,120),note:String(t?.note??'')});
+// Exercises that were merged point to the one that stayed, unless the person edited the old one.
+let ownEx={};
+const exId=id=>{id=String(id);return ownEx[id]?id:ALIAS[id]||id};
+const entryOf=e=>({ex:exId(e.ex),target:target(e.target),kind:String(e.kind??''),from:num(e.from),buy:e.buy?num(e.buy):null,note:String(e.note??''),sets:(e.sets||[]).map(s=>({w:s.w===null?null:num(s.w),r:num(s.r),d:!!s.d}))});
+const sessionOf=s=>({id:String(s.id),rid:String(s.rid),name:String(s.name),t0:num(s.t0),t1:num(s.t1),note:String(s.note??''),entries:(s.entries||[]).map(entryOf)});
+const routineOf=r=>({id:String(r.id),name:String(r.name),on:!!r.on,items:(r.items||[]).map(i=>({ex:exId(i.ex),...target(i),...(i.hinge?{hinge:true}:{})}))});
+const customOf=(k,e)=>({id:k,name:String(e.name),eq:EQ[e.eq]?e.eq:'body',u:['s','m'].includes(e.u)?e.u:'',muscles:(e.muscles||[]).filter(m=>MUSCLES.includes(m)),side:!!e.side,video:/^[\w-]{11}$/.test(e.video)?e.video:'',channel:String(e.channel??''),cues:(e.cues||[]).map(String)});
+const bellsOf=b=>{const L=[...new Set((Array.isArray(b)?b:[12]).map(Number).filter(b=>b>0))].sort((a,b)=>a-b);return L.length?L:[12]};
 function clean(o){ // Accepts saved data or an imported file and returns a safe state.
   if(!o||typeof o!=='object'||!Array.isArray(o.sessions)||!Array.isArray(o.routines))throw Error('bad file');
-  const target=t=>({sets:num(t?.sets,1),min:num(t?.min,1),max:num(t?.max,1),rest:num(t?.rest,120),note:String(t?.note??'')});
-  const entry=e=>({ex:String(e.ex),target:target(e.target),kind:String(e.kind??''),from:num(e.from),buy:e.buy?num(e.buy):null,note:String(e.note??''),sets:(e.sets||[]).map(s=>({w:s.w===null?null:num(s.w),r:num(s.r),d:!!s.d}))});
-  const session=s=>({id:String(s.id),rid:String(s.rid),name:String(s.name),t0:num(s.t0),t1:num(s.t1),note:String(s.note??''),entries:(s.entries||[]).map(entry)});
+  ownEx=o.custom||{};
   const S={...fresh(),...o};
-  S.sessions=o.sessions.map(session);
-  S.routines=o.routines.map(r=>({id:String(r.id),name:String(r.name),on:!!r.on,items:(r.items||[]).map(i=>({ex:String(i.ex),...target(i),...(i.hinge?{hinge:true}:{})}))}));
-  S.cur=o.cur?{...session(o.cur),i:num(o.cur.i),rest:o.cur.rest?{end:num(o.cur.rest.end)}:null}:null;
-  S.bells=[...new Set((Array.isArray(o.bells)?o.bells:[12]).map(Number).filter(b=>b>0))].sort((a,b)=>a-b);if(!S.bells.length)S.bells=[12];
-  S.custom=Object.fromEntries(Object.entries(o.custom||{}).map(([k,e])=>[k,{id:k,name:String(e.name),eq:EQ[e.eq]?e.eq:'body',u:['s','m'].includes(e.u)?e.u:'',muscles:(e.muscles||[]).filter(m=>MUSCLES.includes(m)),side:!!e.side,video:/^[\w-]{11}$/.test(e.video)?e.video:'',channel:String(e.channel??''),cues:(e.cues||[]).map(String)}]));
-  S.hidden=(Array.isArray(o.hidden)?o.hidden:[]).map(String);
+  S.sessions=o.sessions.map(sessionOf);
+  S.routines=o.routines.map(routineOf);
+  S.cur=o.cur?{...sessionOf(o.cur),i:num(o.cur.i),rest:o.cur.rest?{end:num(o.cur.rest.end)}:null}:null;
+  S.bells=bellsOf(o.bells);
+  S.custom=Object.fromEntries(Object.entries(o.custom||{}).map(([k,e])=>[k,customOf(k,e)]));
+  S.memories=Object.fromEntries(Object.entries(o.memories||{}).map(([k,m])=>[k,{text:String(m.text),at:num(m.at)}]));
+  S.hidden=[...new Set((Array.isArray(o.hidden)?o.hidden:[]).map(exId))];
   S.step=num(o.step,2.5);S.goal=num(o.goal,3);S.start=o.start?num(o.start):null;S.backup=o.backup?num(o.backup):null;
   return S;
 }
@@ -26,7 +34,8 @@ const MUSCLES=['Legs','Glutes','Back','Chest','Shoulders','Arms','Core'];
 const load=()=>{const t=localStorage.getItem(KEY);return t?clean(JSON.parse(t)):fresh()};
 let S,brokenData=false;
 try{S=load()}catch{S=fresh();brokenData=true;try{localStorage.setItem(KEY+'-broken',localStorage.getItem(KEY)||'')}catch{}}
-const save=()=>{LIB=null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{toast('Could not save. Your phone storage may be full.')}};
+const store=()=>{LIB=null;try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{toast('Could not save. Your phone storage may be full.')}};
+const save=()=>{store();syncSoon()};
 
 /* ---------- Helpers ---------- */
 const $=(s,r=document)=>r.querySelector(s);
@@ -87,7 +96,16 @@ const dot=(e,w)=>{
   const k=w??S.bells[0];
   return`<span class="eqw" role="img" aria-label="Kettlebell, ${kg(k)} kg"><svg class="eq" viewBox="0 0 44 44" style="${cvar(k)}"><path d="M14 20C8 8 12 3.5 22 3.5S36 8 30 20" fill="none" stroke="var(--c)" stroke-width="5"/><path d="M22 12.5a15 15 0 0 0-10.5 25.7q1.6 3.3 5 3.3h11q3.4 0 5-3.3A15 15 0 0 0 22 12.5z" fill="var(--c)"/><text x="22" y="32.6" text-anchor="middle" font-size="14.5" font-weight="800" fill="var(--o)">${kg(k)}</text></svg></span>`;
 };
-const thumb=e=>e.video?`<span class="th" style="background-image:url(https://i.ytimg.com/vi/${e.video}/mqdefault.jpg)"></span>`:`<span class="th no">${dot(e)}</span>`;
+// The list shows the body with the working muscles in color. One picture per set of muscles, drawn once.
+const PART={Legs:['Quads','Hamstrings'],Glutes:['Glutes'],Back:['Lats','Upper back'],Chest:['Chest'],Shoulders:['Shoulders'],Arms:['Biceps','Forearms'],Core:['Abs']};
+const BEHIND=[1,2,3,4,7,11,12,14],AT={15:0,14:650,10:440,11:440,12:380,13:440,9:200,3:220,8:270,1:150,4:60},MAPS=new Map();
+const muscleMap=f=>{
+  const on=f.map(m=>FINES.indexOf(m)).filter(i=>i>=0),key=on.join();if(MAPS.has(key))return MAPS.get(key);
+  const lead=on[0]??9,v=BODYMAP[BEHIND.includes(lead)?1:0],both=(d,c)=>d?`<path fill="${c}" d="${d}"/><path fill="${c}" transform="translate(400.3 0) scale(-1 1)" d="${d}"/>`:'';
+  const draw=`<svg xmlns="http://www.w3.org/2000/svg" width="156" height="100" viewBox="-20 ${AT[lead]??90} 440 282"><path fill="#8c8f98" fill-opacity=".3" d="${v.outline}"/>${both(v.rest,'#8c8f98')}${v.m.map((d,i)=>both(d,on[0]===i?'#e5432d':on.includes(i)?'#f0907c':'#8c8f98')).join('')}</svg>`;
+  const url=URL.createObjectURL(new Blob([draw],{type:'image/svg+xml'}));MAPS.set(key,url);return url;
+};
+const mapThumb=e=>`<span class="th map" style="background-image:url(${muscleMap(e.fine||base[e.id]?.fine||e.muscles.flatMap(m=>PART[m]||[]))})"><i>${dot(e)}</i></span>`;
 const lastOf=id=>logs(S.sessions,id).at(-1);
 const notesOf=id=>sorted().flatMap(s=>s.entries.filter(e=>e.ex===id&&e.note?.trim()).map(e=>({t:s.t0,note:e.note.trim()})));
 // On assisted machines the weight helps you, so progress means less of it.
@@ -139,7 +157,7 @@ today(){
     if(!S.hinge&&S.routines.some(r=>r.items.some(i=>i.hinge)))h+=`<div class="goal"><b>Is your hinge solid?</b><p class="m">If deadlifts feel easy and your back stays flat, move on to swings.</p><button class="pill" data-a="hingeOn">Switch to swings</button></div>`;
     h+=`<div class="goal"><b>Full sets</b><p class="m">Stop when you could still do 1 or 2 more reps. End the exercise if you feel sharp or radiating pain.</p></div>`;
   }
-  if(S.sessions.length>=6&&(!S.backup||Date.now()-S.backup>30*DAY))h+=`<div class="goal"><b>Back up your log</b><p class="m">Your history lives only on this phone. Save a copy to Files.</p><button class="pill" data-a="export">Save backup</button></div>`;
+  if(!user&&S.sessions.length>=6&&(!S.backup||Date.now()-S.backup>30*DAY))h+=`<div class="goal"><b>Back up your log</b><p class="m">Your history lives only on this phone. Save a copy to Files.</p><button class="pill" data-a="export">Save backup</button></div>`;
   if(r&&!S.cur){
     h+=`<div class="gap">${r.items.map(i=>{const t=plan(i,adapt(),S.hinge),e=ex(t.ex),s=hint(t);return`<button class="it" data-a="exercise" data-id="${esc(t.ex)}">${dot(e,s.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${dose(t,e)}${loaded(e.eq)&&e.eq!=='kb'&&s.w!==null?`, ${kg(s.w)} kg`:''}${t.note?`. ${esc(t.note)}`:''}</span></span></button>`}).join('')}</div>`;
     const rest=S.routines.filter(x=>x.id!==r.id&&x.items.length);
@@ -234,17 +252,29 @@ editEx(){
   <label class="field">Key points, one per line<textarea id="xcues" data-d="cues">${esc(d.cues)}</textarea></label>
   <button class="cta" style="margin-top:22px" data-a="saveEx">Save exercise</button>${d.isNew?'':`<button class="pill warn gap" data-a="delEx">Remove from library</button>`}`;
 },
+  signin(){
+    const f=ui.auth||{};
+    return head(f.sent?'Enter your code':'Sign in')+(f.sent?`<p class="m" style="margin-top:6px">We sent it to ${esc(f.email)}. It can take a minute, and it may land in spam.</p><label class="field">Code<input id="code" data-auth="code" inputmode="numeric" autocomplete="one-time-code" value="${esc(f.code||'')}"></label><button class="cta" style="margin-top:20px" data-a="verify" ${f.busy?'disabled':''}>Sign in</button><button class="cta alt" style="margin-top:10px" data-a="otherEmail">Use another email</button>`
+    :`<p class="m" style="margin-top:6px">Your routines and history are saved in your account, so you can use them on another phone and with Claude. The first time, this creates the account.</p><label class="field">Email<input id="email" data-auth="email" type="email" inputmode="email" autocomplete="email" value="${esc(f.email||'')}"></label><button class="cta" style="margin-top:20px" data-a="sendCode" ${f.busy?'disabled':''}>Email me a code</button>`);
+  },
+  assistant(){
+    const M=Object.entries(S.memories).sort((a,b)=>b[1].at-a[1].at);
+    return head('Claude')+`<p class="m" style="margin-top:6px">Claude can see your routines, progress and notes, and create or change routines. It cannot touch your workout history.</p>
+    <h3>Connect it</h3><ol><li>On a computer, open claude.ai, then Customize, Connectors.</li><li>Tap Add custom connector and paste this address.</li><li>Tap Connect, sign in with the same email and allow access.</li></ol><p class="addr">${esc(CLOUD.url)}/functions/v1/mcp</p><button class="pill gap" data-a="copyUrl">Copy address</button>
+    <h3>Changes from your assistant</h3>${ui.changes?ui.changes.map(c=>`<div class="it"><span class="sp"><b>${esc(c.summary)}</b><span class="m">${date(Date.parse(c.at))}${c.client?`, ${esc(c.client)}`:''}${c.undone?', undone':''}</span></span>${c.undone?'':`<button class="pill" data-a="undoChange" data-id="${c.id}">Undo</button>`}</div>`).join('')||'<p class="m">Nothing yet.</p>':`<p class="m">${navigator.onLine?'Loading':'Connect to the internet to see them.'}</p>`}
+    <h3>What it remembers about you</h3>${M.map(([id,m])=>`<div class="it"><span class="sp"><b>${esc(m.text)}</b><span class="m">${date(m.at)}</span></span><button class="ic" data-a="forget" data-id="${esc(id)}" aria-label="Forget this">${svg('minus')}</button></div>`).join('')||'<p class="m">Nothing yet. Tell Claude about your goals, injuries or schedule.</p>'}`;
+  },
 settings(){
   const step=(n,k,v,a,b)=>`<div class="step"><span class="sp">${n}</span><button class="ic" data-a="setN" data-k="${k}" data-v="${a}" aria-label="Less">${svg('minus')}</button><b class="n">${v}</b><button class="ic" data-a="setN" data-k="${k}" data-v="${b}" aria-label="More"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>`;
   const steps=[1,2,2.5,5,10],si=Math.max(0,steps.indexOf(S.step));
-  return head('Settings')+`<h3>Bells you own (kg)</h3><p class="m">The app only suggests bells you have. Add the 16 when you buy it.</p><div class="bells own">${[...new Set([...BELLS,...S.bells])].sort((a,b)=>a-b).map(b=>`<button class="bell n" style="${cvar(b)}" data-a="own" data-k="${b}" aria-pressed="${S.bells.includes(b)}" aria-label="${b} kilos">${b}</button>`).join('')}</div>
+  return head('Settings')+accountCard()+`<h3>Bells you own (kg)</h3><p class="m">The app only suggests bells you have. Add the 16 when you buy it.</p><div class="bells own">${[...new Set([...BELLS,...S.bells])].sort((a,b)=>a-b).map(b=>`<button class="bell n" style="${cvar(b)}" data-a="own" data-k="${b}" aria-pressed="${S.bells.includes(b)}" aria-label="${b} kilos">${b}</button>`).join('')}</div>
   <h3>Training</h3>${step('Sessions per week','goal',S.goal,Math.max(1,S.goal-1),Math.min(7,S.goal+1))}${step('Weight jump, all but bells','step',`${S.step} kg`,steps[Math.max(0,si-1)],steps[Math.min(steps.length-1,si+1)])}
   <div class="step"><span class="sp">Two easier weeks</span><button class="pill" data-a="adaptT" aria-pressed="${adapt()}">${adapt()?'On':'Off'}</button></div>
   <div class="step"><span class="sp">Swings instead of deadlifts</span><button class="pill" data-a="hingeT" aria-pressed="${S.hinge}">${S.hinge?'On':'Off'}</button></div>
   <div class="step"><span class="sp">Sound when rest ends</span><button class="pill" data-a="soundT" aria-pressed="${S.sound}">${S.sound?'On':'Off'}</button></div>
-  <h3>Your data</h3><p class="m">Everything stays on this phone. Deleting the app deletes your log, so save a backup now and then.${S.backup?` Last backup: ${date(S.backup)}.`:''}</p><div class="row wrap gap"><button class="pill" data-a="export">Save backup</button><button class="pill" data-a="import">Import backup</button><button class="pill warn" data-a="erase">Erase all</button></div><input type="file" id="file" accept=".json,application/json" hidden>
+  <h3>Your data</h3><p class="m">${user?'Your log is saved in your account. You can also keep a copy as a file.':'Everything stays on this phone. Deleting the app deletes your log, so save a backup now and then.'}${S.backup?` Last backup: ${date(S.backup)}.`:''}</p><div class="row wrap gap"><button class="pill" data-a="export">Save backup</button><button class="pill" data-a="import">Import backup</button><button class="pill warn" data-a="erase">Erase all</button></div><input type="file" id="file" accept=".json,application/json" hidden>
   <h3>What the research says</h3>${SOURCES.map(([t,d,s,u])=>`<div style="padding:10px 0"><b>${t}</b><p>${d}</p><a class="m" href="${u}" target="_blank" rel="noopener">${s}</a></div>`).join('')}<p class="m gap">The A/B plan follows these principles, but it has not been tested as a program.</p>
-  <h3>Exercise library</h3><p class="m">${ALL.length.toLocaleString('en-US')} exercises. Part of the names and muscles come from <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>, which is in the public domain. Videos play from YouTube and belong to their channels.</p>`;
+  <h3>Exercise library</h3><p class="m">${ALL.length.toLocaleString('en-US')} exercises. Part of the names and muscles come from <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>, which is in the public domain. Videos play from YouTube and belong to their channels.</p><p class="m gap">Muscle map: Humanome (humanome.co), from Z-Anatomy and BodyParts3D, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Recolored and cropped.</p>`;
 }};
 const recRow=r=>{const e=ex(r.ex);return`<button class="it" data-a="exercise" data-id="${esc(r.ex)}">${dot(e,r.w)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${!loaded(e.eq)?`${r.r} ${word(e)} in a set`:r.kind==='weight'?`${kg(r.w)} kg, your heaviest yet`:`${r.r} ${word(e)} with ${kg(r.w)} kg`}${r.t?`, ${date(r.t)}`:''}</span></span></button>`};
 const chips=(a,on,L)=>`<div class="scrollx">${L.map(([k,n])=>`<button class="pill" data-a="${a}" data-k="${k}" aria-pressed="${on(k)}">${n}</button>`).join('')}</div>`;
@@ -252,8 +282,8 @@ const chips=(a,on,L)=>`<div class="scrollx">${L.map(([k,n])=>`<button class="pil
 const part=()=>GROUP[ui.mus]||ui.mus;
 const filterRows=()=>{const g=part(),sub=FINES.filter(m=>GROUP[m]===g);return`<b class="lab">Body part</b>${chips('mus',k=>k===g,[['all','All'],...MUSCLES.map(m=>[m,m])])}${sub.length>1?chips('mus',k=>k===ui.mus,[[g,`All ${g.toLowerCase()}`],...sub.filter(m=>m!==g).map(m=>[m,m])]):''}<b class="lab">Equipment</b>${chips('eq',k=>k===ui.eq,[['all','All'],...Object.entries(EQ)])}`};
 const filters=()=>`<div class="filters">${filterRows()}</div>`;
-const resetList=()=>{ui.q='';ui.eq='all';ui.mus='all';ui.n=PAGE};
-const filter=(k,v)=>{ui[k]=v;ui.n=PAGE;const el=$('#sheet .filters')||$('.filters'),x=[...el.querySelectorAll('.scrollx')].map(d=>[d.querySelector('button').dataset.a+d.children.length,d.scrollLeft]);
+const resetList=()=>{ui.rest=false;ui.q='';ui.eq='all';ui.mus='all';ui.n=PAGE};
+const filter=(k,v)=>{ui.rest=false;ui[k]=v;ui.n=PAGE;const el=$('#sheet .filters')||$('.filters'),x=[...el.querySelectorAll('.scrollx')].map(d=>[d.querySelector('button').dataset.a+d.children.length,d.scrollLeft]);
   el.innerHTML=filterRows();for(const d of el.querySelectorAll('.scrollx')){const o=x.find(y=>y[0]===d.querySelector('button').dataset.a+d.children.length);if(o)d.scrollLeft=o[1]}
   lists()};
 // Search ignores hyphens, plurals and common gym abbreviations.
@@ -264,14 +294,17 @@ const singular=w=>w.length>3&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w
 const HAY=new WeakMap();
 const hay=e=>{let h=HAY.get(e);if(!h){const n=flat(e.name),t=flat([EQ[e.eq],...e.muscles,...(e.fine||base[e.id]?.fine||[]),e.channel].join(' '));h={n,w:n.split(' '),c:n.replaceAll(' ',''),t:t.split(' ')};HAY.set(e,h)}return h};
 const terms=q=>{let f=flat(q).split(' ').map(w=>SHORT[w]||SHORT[singular(w)]||w).join(' ');for(const[a,b]of SAME)f=f.replace(a,b);return f.split(' ').filter(Boolean).map(singular)};
+let REST=0;
 function found(){
+  REST=0;
   const m=ui.mus,L=library().filter(e=>(ui.eq==='all'||e.eq===ui.eq)&&(m==='all'||(MUSCLES.includes(m)?e.muscles.includes(m):(e.fine||base[e.id]?.fine)?.includes(m))));
   const T=terms(ui.q),mine=new Set([...S.routines.flatMap(r=>r.items.map(i=>i.ex)),...S.sessions.flatMap(s=>s.entries.map(x=>x.ex))]),own=e=>mine.has(e.id)||S.custom[e.id];
   if(!T.length){const a=[],b=[],c=[];for(const e of L)(own(e)?a:e.pop?b:c).push(e);
     // With a body part chosen, exercises where it is the main muscle go first.
     if(m!=='all'){const main=e=>{const f=(e.fine||base[e.id]?.fine||[])[0];return f===m||GROUP[f]===m?0:1};for(const g of[a,b,c])g.sort((x,y)=>main(x)-main(y))}
-    return[['Yours',a],['Popular',b],[ui.eq==='all'&&m==='all'?'All other exercises':'More',c]].filter(g=>g[1].length)}
-  const all=flat(ui.q).replaceAll(' ',''),R=[];
+    // The long tail stays behind a button. Search always looks through everything.
+    if(!ui.rest&&a.length+b.length>=8){REST=c.length;return[['Yours',a],['Popular',b]].filter(g=>g[1].length)}
+    return[['Yours',a],['Popular',b],[ui.eq==='all'&&m==='all'?'All other exercises':'More',c]].filter(g=>g[1].length)}  const all=flat(ui.q).replaceAll(' ',''),R=[];
   for(const e of L){
     const h=hay(e);let s=h.w.length;
     if(!(all.length>3&&h.c.includes(all)))for(const t of T){if(h.w.some(w=>w.startsWith(t)))continue;if(h.t.some(w=>w.startsWith(t))){s+=6;continue}s=-1;break}
@@ -289,10 +322,10 @@ function rows(a,from){
     for(let i=0;i<L.length;i++,k++){
       if(k<from||k>=end)continue;const e=L[i];
       if(i===0)h+=`<h3>${title}</h3>`;
-      h+=`<button class="it" data-a="${a}" data-id="${esc(e.id)}">${thumb(e)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${[EQ[e.eq],...(e.fine||e.muscles).slice(0,2)].map(esc).join(', ')}</span></span></button>`;
+      h+=`<button class="it" data-a="${a}" data-id="${esc(e.id)}">${mapThumb(e)}<span class="sp"><b>${esc(e.name)}</b><span class="m">${[EQ[e.eq],...(e.fine||e.muscles).slice(0,2)].map(esc).join(', ')}</span></span></button>`;
     }
   }
-  return h+(k>end?'<button class="pill gap more" data-a="more">Show more</button>':'');
+  return h+(k>end?'<button class="pill gap more" data-a="more">Show more</button>':REST?`<button class="pill gap rest" data-a="rest_">Show ${REST.toLocaleString('en-US')} more</button>`:'');
 }
 const libList=(a='exercise')=>{FOUND=found();return rows(a,0)||'<p class="m gap">Nothing matches. Try another word, clear the filters or create the exercise.</p>'};
 // Loads the next page before the person reaches the end.
@@ -310,6 +343,60 @@ function chart(id){
   ${m==='reps'&&g.length?`<div class="axis m n">${g.map(x=>`<span style="flex:${x.n};max-width:${x.n*70}px">${kg(x.w)}${x.n>1||g.length<4?' kg':''}</span>`).join('')}</div>`:''}
   <div class="row gap">${ms.map(k=>`<button class="pill" data-a="metric" data-k="${k}" aria-pressed="${m===k}">${{reps:e.u?'Time':'Reps',weight:'Weight',volume:'Volume'}[k]}</button>`).join('')}</div>`;
 }
+
+/* ---------- Account ---------- */
+const SYNC=KEY+'-sync',FACTORY=Object.fromEntries(ROUTINES.map(x=>{const{id,...d}=routineOf(x);return[id,mark(d)]}));
+let user=null,sb=null,shadow=null,syncT,syncing=false,syncState='';
+try{shadow=JSON.parse(localStorage.getItem(SYNC))}catch{}
+const accountCard=()=>!CLOUD?'':user?`<h3>Account</h3><p class="m">${esc(user.email)}. <span id="sync">${syncText()}</span></p><div class="row wrap gap"><button class="pill" data-a="assistant">Claude</button><button class="pill" data-a="syncNow">Sync now</button><button class="pill" data-a="signOut">Sign out</button><button class="pill warn" data-a="delAccount">Delete account</button></div>`
+  :`<h3>Account</h3><p class="m">Sign in to save your log online and let Claude adjust your routines.</p><button class="pill gap" data-a="signin">Sign in</button>`;
+const syncText=()=>({ok:'Everything is saved.',busy:'Saving.',off:'Changes will be saved when you have internet.',bad:'Could not save online. It will try again.'})[syncState]||'';
+const setSync=x=>{syncState=x;const el=$('#sync');if(el)el.textContent=syncText()};
+const fixRow=(kind,id,d)=>{ownEx=S.custom;if(kind==='settings'){const o={...d};if('bells'in o)o.bells=bellsOf(o.bells);for(const[k,v]of[['step',2.5],['goal',3]])if(k in o)o[k]=num(o[k],v);if('hidden'in o)o.hidden=[...new Set((Array.isArray(o.hidden)?o.hidden:[]).map(exId))];if('start'in o)o.start=o.start?num(o.start):null;return o}
+  if(kind==='memory')return{text:String(d.text),at:num(d.at)};const{id:_,...x}=kind==='routine'?routineOf({...d,id}):kind==='session'?sessionOf({...d,id}):customOf(id,d);return x};
+const script=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)});
+async function cloud(){
+  if(sb)return sb;if(!window.supabase)await script('supabase.js');
+  sb=window.supabase.createClient(CLOUD.url,CLOUD.key,{auth:{storageKey:'kettlebell-auth',detectSessionInUrl:false}});
+  sb.auth.onAuthStateChange((ev,s)=>{user=s?.user||null;if(ev==='SIGNED_OUT')keepIfIdle()});
+  return sb;
+}
+const keepIfIdle=()=>{if(!sheetFn&&!document.activeElement?.matches('input,textarea'))keep()};
+const syncSoon=()=>{if(!user)return;clearTimeout(syncT);syncT=setTimeout(sync,2500)};
+async function sync(){
+  if(!user||syncing)return;
+  if(!navigator.onLine)return setSync('off');
+  // An open sheet or text field may hold a routine that is about to change.
+  if(sheetFn||document.activeElement?.matches('input,textarea'))return syncSoon();
+  syncing=true;setSync('busy');let changed=false,copies=[];
+  try{
+    if(shadow?.owner!==user.id)shadow=emptyShadow(user.id);
+    S.tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';
+    for(let k=0;k<4;k++){
+      const got=[];
+      for(let from=shadow.cursor;;){const{data,error}=await sb.from('items').select('kind,id,data,deleted,rev').gt('rev',from).order('rev').limit(500);if(error)throw error;got.push(...data);if(data.length<500)break;from=data.at(-1).rev}
+      const R=pull(S,shadow,got,fixRow,FACTORY,uid);changed||=R.changed;copies.push(...R.copies);LIB=null;
+      if(!store())throw Error('storage');localStorage.setItem(SYNC,JSON.stringify(shadow));
+      let stale=0;const L=pending(S,shadow);
+      for(let i=0;i<L.length;i+=100){
+        const part=structuredClone(L.slice(i,i+100)),{data,error}=await sb.rpc('push',{changes:part.map(({h,...c})=>c)});if(error)throw error;
+        pushed(shadow,part,data.done);localStorage.setItem(SYNC,JSON.stringify(shadow));stale+=data.stale.length;
+      }
+      if(!stale)break;
+    }
+    setSync(pending(S,shadow).length?'busy':'ok');
+    if(copies.length)toast(`Changed in two places. Your version was kept as ${copies[0]}.`);
+  }catch(e){setSync(navigator.onLine?'bad':'off')}
+  finally{syncing=false}
+  if(changed)keepIfIdle();
+  if(syncState==='busy')syncSoon();
+}
+async function loadChanges(){try{const{data,error}=await(await cloud()).from('changes').select('id,at,client,summary,undone').order('id',{ascending:false}).limit(30);if(error)throw error;ui.changes=data;if(top()?.t==='assistant')keep()}catch{if(top()?.t==='assistant')toast('The changes could not be loaded.')}}
+async function resume(){ // Signs back in without waiting for the network.
+  if(!CLOUD||!localStorage.getItem('kettlebell-auth'))return;
+  try{const{data}=await(await cloud()).auth.getSession();user=data.session?.user||null;if(user){keepIfIdle();sync()}}catch{}
+}
+function wipePhone(){S=fresh();shadow=null;try{localStorage.removeItem(SYNC)}catch{}store()}
 
 /* ---------- Sheets and toast ---------- */
 let sheetFn=null,focusBack=null;
@@ -372,7 +459,8 @@ function tick(){
   $('#left').textContent=mmss(Math.ceil((r.end-Date.now())/1000));
 }
 setInterval(tick,250);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();sync()}else if(user&&syncT){clearTimeout(syncT);sync()}});
+addEventListener('online',()=>sync());
 
 /* ---------- Actions ---------- */
 const entry=()=>S.cur.entries[S.cur.i],routine=()=>S.routines.find(r=>r.id===top().id);
@@ -439,6 +527,7 @@ const A={
   },
   saveItem(){const{it,sets,min,max,rest,note}=pend;Object.assign(it,{sets:Math.min(20,Math.max(1,Math.round(sets)||1)),min:Math.max(1,Math.round(Math.min(min,max))||1),max:Math.max(1,Math.round(Math.max(min,max))||1),rest:Math.max(0,Math.round(rest)||0),note});save();closeSheet();render()},
   eq(d){filter('eq',d.k)},mus(d){filter('mus',d.k)},
+  rest_(){ui.rest=true;const y=scrollY,p=$('.panel'),t=p?.scrollTop;lists();if(p)p.scrollTop=t;else scrollTo(0,y)},
   more(){const el=$('#plist')||$('#list'),a=$('#plist')?pickA:'exercise',from=ui.n;ui.n+=PAGE;el.querySelector('.more')?.remove();el.insertAdjacentHTML('beforeend',rows(a,from));watchMore()},
   play(d,el){if(!navigator.onLine)return toast('Videos need an internet connection.');const v=document.createElement('div');v.className='vid';v.innerHTML=`<iframe src="${embed(d.v)}" title="Technique video" ${FRAME}></iframe>`;el.replaceWith(v)},
   newEx(){draft={isNew:true,id:uid(),name:'',eq:'kb',u:'',muscles:[],side:false,url:'',cues:''};go({t:'editEx'})},
@@ -452,6 +541,40 @@ const A={
     S.custom[d.id]={id:d.id,name:d.name.trim(),eq:d.eq,u:d.u||'',muscles:d.muscles,side:d.side,video,channel:video&&video===d.video?d.channel:'',cues:d.cues.split('\n').map(s=>s.trim()).filter(Boolean)};save();back();toast('Exercise saved');
   },
   delEx(){const id=draft.id;if(S.routines.some(r=>r.items.some(i=>i.ex===id)))return toast('Remove it from your routines first.');S.hidden.push(id);save();stack.splice(-2,1);scrolls.splice(-1,1);back();toast('Exercise removed. Its history stays.',()=>{S.hidden=S.hidden.filter(x=>x!==id);save();render()})},
+  signin(){ui.auth={email:ui.auth?.email||''};go({t:'signin'})},assistant(){ui.changes=null;go({t:'assistant'});loadChanges();sync()},syncNow(){sync()},
+  async sendCode(){
+    const f=ui.auth,email=(f.email||'').trim();if(!/^\S+@\S+\.\S+$/.test(email))return toast('Check your email address.');
+    if(!navigator.onLine)return toast('You need an internet connection to sign in.');
+    f.busy=true;keep();
+    try{const{error}=await(await cloud()).auth.signInWithOtp({email,options:{shouldCreateUser:true}});f.busy=false;if(error)throw error;f.email=email;f.sent=true;f.code='';keep();$('#code')?.focus()}
+    catch(e){f.busy=false;keep();toast(e.status===429?'Too many codes requested. Wait a few minutes.':'The code could not be sent. Try again.')}
+  },
+  otherEmail(){ui.auth={email:ui.auth.email};keep()},
+  async verify(){
+    const f=ui.auth,token=(f.code||'').replace(/\D/g,'');if(token.length<6)return toast('Enter the full code.');
+    f.busy=true;keep();
+    try{
+      const{data,error}=await sb.auth.verifyOtp({email:f.email,token,type:'email'});f.busy=false;if(error)throw error;
+      if(shadow?.owner&&shadow.owner!==data.user.id){await sb.auth.signOut({scope:'local'});user=null;ui.auth={};keep();return toast('This phone has the log of another account. Sign in with that one, or erase it in Settings.')}
+      user=data.user;ui.auth=null;back();toast('You are signed in.');setTimeout(sync,300);
+    }catch{f.busy=false;keep();toast('That code did not work. Check it or ask for a new one.')}
+  },
+  signOut(){
+    if(S.cur)return toast('Finish or discard your workout first.');
+    ask('Sign out?','Your log stays in your account and is removed from this phone.','Sign out',async()=>{
+      await sync();if(syncState!=='ok'||pending(S,shadow).length)return toast('Some changes are not saved online yet. Try again with internet.');
+      await sb.auth.signOut({scope:'local'});user=null;wipePhone();render();toast('You are signed out.')});
+  },
+  delAccount(){ask('Delete your account?','This deletes your account and everything saved online. Your log stays on this phone. It cannot be undone.','Delete account',async()=>{
+    const{error}=await sb.rpc('delete_account');if(error)return toast('The account could not be deleted. Try again.');
+    await sb.auth.signOut({scope:'local'}).catch(()=>{});user=null;shadow=null;localStorage.removeItem(SYNC);render();toast('Your account was deleted.')})},
+  async copyUrl(){try{await navigator.clipboard.writeText(CLOUD.url+'/functions/v1/mcp');toast('Address copied.')}catch{toast('Press and hold the address to copy it.')}},
+  forget(d){const m=S.memories[d.id];delete S.memories[d.id];save();keep();toast('Forgotten',()=>{S.memories[d.id]=m;save();keep()})},
+  async undoChange(d){
+    const{data,error}=await sb.rpc('undo_change',{p_id:+d.id});
+    toast(error?'It could not be undone. Try again.':{ok:'Undone.',changed:'It was edited after this change, so it cannot be undone.',gone:'It was already undone.'}[data]);
+    if(!error){await sync();loadChanges()}
+  },
   own(d){const b=+d.k,i=S.bells.indexOf(b);if(i<0)S.bells.push(b);else if(S.bells.length>1)S.bells.splice(i,1);else return toast('Keep at least one bell.');S.bells.sort((a,b)=>a-b);save();keep()},
   setN(d){S[d.k]=+d.v;save();keep()},
   adaptT(){if(adapt())S.adaptOff=true;else{S.adaptOff=false;if(weekNo(S.start,Date.now())>2)S.start=Date.now()}save();keep()},
@@ -462,7 +585,7 @@ const A={
     catch(e){if(e.name!=='AbortError')toast('The backup could not be saved.')}
   },
   import(){$('#file').click()},
-  erase(){ask('Erase everything?','This deletes your routines, exercises and full history from this phone. It cannot be undone.','Erase everything',()=>{S=fresh();save();back();toast('Everything was erased.')})}
+  erase(){ask('Erase everything?',`This deletes your routines, exercises and full history from this phone${user?' and from your account':''}. It cannot be undone.`,'Erase everything',()=>{if(!user)shadow=null,localStorage.removeItem(SYNC);S=fresh();save();back();toast('Everything was erased.')})}
 };
 const keep=()=>{const y=scrollY;render();scrollTo(0,y)};
 const lists=()=>{if($('#plist'))$('#plist').innerHTML=libList(pickA);else if($('#list'))$('#list').innerHTML=libList();watchMore()};
@@ -474,6 +597,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='q'||t.id==='pq'){ui.q=t.value;ui.n=PAGE;lists()}
+  else if(d.auth)ui.auth[d.auth]=t.value;
   else if(d.d)draft[d.d]=t.value;
   else if(d.p&&pend)pend[d.p]=d.p==='note'?t.value:t.value.trim()===''?(d.p==='w'?null:0):Math.max(0,num(t.value.replace(',','.'),pend[d.p]));
   else if(d.note){S.sessions.find(s=>s.id===d.note).note=t.value;save()}
@@ -507,5 +631,5 @@ if('serviceWorker'in navigator&&location.protocol!=='file:'){
   if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!stack.length&&!sheetFn)location.reload()});
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
-render();
+render();resume();
 }
